@@ -1,12 +1,4 @@
 import {
-  INITIAL_AGENTS,
-  INITIAL_FAILURES,
-  INITIAL_REPORTS,
-  INITIAL_RESULTS,
-  TEST_CATEGORIES,
-  TREND_DATA,
-} from '../data/mockData'
-import {
   AgentConfig,
   EvaluationReport,
   FailureItem,
@@ -16,6 +8,9 @@ import {
   TestResultItem,
   TrendPoint,
 } from '../types/harness'
+
+// No fake fallbacks: if the backend is unreachable the UI shows an empty state
+// instead of pretending mock results exist.
 
 const BASE_URL = (import.meta.env.VITE_API_BASE_URL || 'http://localhost:8000').replace(/\/$/, '')
 
@@ -42,7 +37,7 @@ export const harnessApi = {
     try {
       return await apiFetch('/api/dashboard')
     } catch {
-      return { agents: INITIAL_AGENTS, trends: TREND_DATA, recentReports: INITIAL_REPORTS }
+      return { agents: [], trends: [], recentReports: [] }
     }
   },
 
@@ -50,7 +45,7 @@ export const harnessApi = {
     try {
       return await apiFetch('/api/agents')
     } catch {
-      return INITIAL_AGENTS
+      return []
     }
   },
 
@@ -68,7 +63,7 @@ export const harnessApi = {
     try {
       return await apiFetch('/api/categories')
     } catch {
-      return TEST_CATEGORIES
+      return []
     }
   },
 
@@ -85,7 +80,7 @@ export const harnessApi = {
     try {
       return await apiFetch('/api/results')
     } catch {
-      return INITIAL_RESULTS
+      return []
     }
   },
 
@@ -93,7 +88,7 @@ export const harnessApi = {
     try {
       return await apiFetch('/api/failures')
     } catch {
-      return INITIAL_FAILURES
+      return []
     }
   },
 
@@ -101,7 +96,7 @@ export const harnessApi = {
     try {
       return await apiFetch('/api/reports')
     } catch {
-      return INITIAL_REPORTS
+      return []
     }
   },
 

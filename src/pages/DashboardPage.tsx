@@ -131,19 +131,9 @@ export default function DashboardPage({ onNavigate }: DashboardPageProps) {
     },
   ]
 
-  const chartData =
-    range === '7d'
-      ? trends
-      : range === '30d'
-      ? trends.map((t, i) => ({
-          ...t,
-          accuracy: Math.min(100, t.accuracy + (i % 2)),
-          safety: Math.min(100, t.safety + 0.6),
-        }))
-      : trends.map((t) => ({
-          ...t,
-          reliability: Math.min(100, t.reliability + 1.4),
-        }))
+  // Always plot the real measured reports — range only selects how much history is shown,
+  // it never invents synthetic variance.
+  const chartData = range === '7d' ? trends.slice(-7) : trends
 
   return (
     <div className="space-y-5">

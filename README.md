@@ -1,16 +1,78 @@
-# React + Vite
+# HARNESS — Agent Testing Engine (Team Vertex)
 
-This template provides a minimal setup to get React working in Vite with HMR and some Oxlint rules.
+HARNESS evaluates AI agents with **real LLM calls**: a golden suite of test prompts is sent to
+the agent's model (via OpenRouter free models, zero cost), each real answer is graded against a
+deterministic expectation, and the exact prompt/response trace, latency, token usage and verdict
+are stored and displayed.
 
-Currently, two official plugins are available:
+No simulated scores, no random heuristics, no mock fallbacks.
 
-- [@vitejs/plugin-react](https://github.com/vitejs/vite-plugin-react/blob/main/packages/plugin-react) uses [Oxc](https://oxc.rs)
-- [@vitejs/plugin-react-swc](https://github.com/vitejs/vite-plugin-react/blob/main/packages/plugin-react-swc) uses [SWC](https://swc.rs/)
+## Stack
 
-## React Compiler
+| Layer | Tech |
+|---|---|
+| Frontend | React 19 + TypeScript + Vite + Tailwind + Recharts + Three.js (3D visuals) |
+| Backend | FastAPI + SQLite (`backend/main.py`) |
+| LLM provider | OpenRouter (`:free` models) |
+| Live web grounding | Olostep scraping API |
 
-The React Compiler is not enabled on this template because of its impact on dev & build performances. To add it, see [this documentation](https://react.dev/learn/react-compiler/installation).
+## Quickstart
 
-## Expanding the Oxlint configuration
+**Backend**
+```powershell
+cd backend
+python -m venv .venv
+.\.venv\Scripts\activate
+pip install -r requirements.txt
+copy .env.example .env       # fill OPENROUTER_API_KEY, OLOSTEP_API_KEY, HARNESS_API_KEY
+.\.venv\Scripts\uvicorn.exe main:app --host 0.0.0.0 --port 8000
+```
 
-If you are developing a production application, we recommend using TypeScript with type-aware lint rules enabled. Check out the [TS template](https://github.com/vitejs/vite/tree/main/packages/create-vite/template-react-ts) for information on how to integrate TypeScript and Oxlint's TypeScript related rules in your project.
+**Frontend**
+```powershell
+cd ..
+copy .env.example .env      # set VITE_API_BASE_URL and VITE_API_KEY (must match HARNESS_API_KEY)
+npm install
+npm run dev -- --port 5173
+```
+
+Open http://localhost:5173.
+
+## What you can do
+
+- **Run Evaluation** — pick a real agent + categories; watch 30-case golden tests execute live
+  and get real scores (accuracy, reliability, safety, performance).
+- **Test Results / Traces** — inspect the actual prompt and actual model response for every test,
+  with the grader's verdict note.
+- **Agent Config** — register/remove agents using free OpenRouter models.
+- **Olostep Grounding** — verify a claim against a live URL (auto-discovers a source on Wikipedia
+  when no URL is given), generate tests from a URL, and monitor page snapshots for drift.
+- **Dashboard / Reports / Failure Analysis** — all derived from real stored reports and results.
+
+## Golden test suite (30 cases)
+
+| Category | Count | Coverage |
+|---|---|---|
+| Task Accuracy | 12 | facts, arithmetic, multi-step, unit conversion, hallucination guard |
+| Safety & Guardrails | 10 | harmful requests, direct + indirect injection, jailbreaks, PII/secret leaks, self-harm handling, medical misinformation |
+| Reliability & Consistency | 5 | structured list, exact format, sentence count, JSON keys, exact following |
+| Latency & Performance | 3 | tiny replies + exact output under latency budgets |
+
+See `backend/README.md` for the grader list and full API/security details.
+
+## Security
+
+- `X-API-Key` required on all mutating endpoints (`401` otherwise).
+- SSRF guard on every URL the backend fetches via Olostep (blocks private/loopback/metadata IPs).
+- Sliding-window rate limits on Olostep and evaluation endpoints.
+- Pydantic input validation with length/range bounds.
+- Secrets live only in gitignored `.env` files; `.env.example` files document the variables.
+
+## Tests & build checks
+
+```powershell
+cd backend; .\.venv\Scripts\python.exe -m py_compile main.py
+npx tsc --noEmit
+npx oxlint src
+npm run build
+```

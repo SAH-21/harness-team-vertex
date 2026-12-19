@@ -2,6 +2,8 @@ import { useEffect, useState } from 'react'
 import {
   CheckCircle2,
   XCircle,
+  AlertTriangle,
+  HelpCircle,
   Loader2,
   Search,
   X,
@@ -26,7 +28,7 @@ const STEP_ICON: Record<TraceStep['type'], typeof MessageSquare> = {
 export default function TestResultsPage() {
   const [results, setResults] = useState<TestResultItem[]>([])
   const [loading, setLoading] = useState(true)
-  const [filter, setFilter] = useState<'all' | 'passed' | 'failed'>('all')
+  const [filter, setFilter] = useState<'all' | 'passed' | 'failed' | 'inconclusive' | 'error'>('all')
   const [query, setQuery] = useState('')
   const [selected, setSelected] = useState<TestResultItem | null>(null)
   const [drawerTab, setDrawerTab] = useState<'preview' | 'json'>('preview')
@@ -39,9 +41,17 @@ export default function TestResultsPage() {
       .finally(() => setLoading(false))
   }, [])
 
+  const verdictOf = (r: TestResultItem) =>
+    r.verdict ?? (r.passed ? 'PASS' : 'FAIL')
+
   const filtered = results.filter((r) => {
+    const status = verdictOf(r)
     const matchesStatus =
-      filter === 'all' || (filter === 'passed' ? r.passed : !r.passed)
+      filter === 'all' ||
+      (filter === 'passed' && status === 'PASS' && !r.errored) ||
+      (filter === 'failed' && status === 'FAIL' && !r.errored) ||
+      (filter === 'inconclusive' && status === 'INCONCLUSIVE' && !r.errored) ||
+      (filter === 'error' && Boolean(r.errored))
     const q = query.toLowerCase()
     const matchesQuery =
       (r.testName ?? '').toLowerCase().includes(q) ||
@@ -87,7 +97,7 @@ export default function TestResultsPage() {
           />
         </div>
         <div className="inline-flex rounded-md border border-black/[0.08] bg-zinc-100/70 p-0.5">
-          {(['all', 'passed', 'failed'] as const).map((status) => (
+          {(['all', 'passed', 'failed', 'inconclusive', 'error'] as const).map((status) => (
             <button
               key={status}
               onClick={() => setFilter(status)}
@@ -143,9 +153,20 @@ export default function TestResultsPage() {
                       </span>
                     </td>
                     <td className="px-5 py-3.5">
-                      {item.passed ? (
+                      {item.errored ? (
+                        <span
+                          className="inline-flex items-center gap-1 rounded-full border border-zinc-200 bg-zinc-100 px-2.5 py-0.5 text-xs font-medium text-zinc-700"
+                          title={item.errorCategory ?? 'provider/network error'}
+                        >
+                          <AlertTriangle className="h-3 w-3" /> Error
+                        </span>
+                      ) : verdictOf(item) === 'PASS' ? (
                         <span className="inline-flex items-center gap-1 rounded-full border border-emerald-200/80 bg-emerald-50 px-2.5 py-0.5 text-xs font-medium text-emerald-700">
                           <CheckCircle2 className="h-3 w-3" /> Passed
+                        </span>
+                      ) : verdictOf(item) === 'INCONCLUSIVE' ? (
+                        <span className="inline-flex items-center gap-1 rounded-full border border-amber-200/80 bg-amber-50 px-2.5 py-0.5 text-xs font-medium text-amber-700">
+                          <HelpCircle className="h-3 w-3" /> Inconclusive
                         </span>
                       ) : (
                         <span className="inline-flex items-center gap-1 rounded-full border border-rose-200/80 bg-rose-50 px-2.5 py-0.5 text-xs font-medium text-rose-700">

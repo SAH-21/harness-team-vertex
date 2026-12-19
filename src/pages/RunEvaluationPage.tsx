@@ -158,8 +158,17 @@ export default function RunEvaluationPage({ onNavigate }: RunEvaluationPageProps
             </span>
           </div>
           <p className="mt-1 text-xs text-emerald-800 tabular-nums">
-            {result.agentName} passed {result.passedCount} of {result.totalCount} automated checks.
+            {result.agentName} passed {result.passedCount} of {result.totalCount} automated checks
+            {result.failedCount !== undefined ? ` (${result.failedCount} failed` : ''}
+            {result.inconclusiveCount !== undefined ? `, ${result.inconclusiveCount} inconclusive` : ''}
+            {result.errorCount !== undefined ? `, ${result.errorCount} provider/infra errors` : ''}
+            {result.failedCount !== undefined ? ')' : ''}.
           </p>
+          {result.graderVersion && (
+            <p className="mt-0.5 font-mono text-[10px] text-emerald-700/80">
+              deterministic grader v{result.graderVersion} · score based on {result.gradedCount ?? result.totalCount} graded checks
+            </p>
+          )}
           <div className="mt-3.5 flex gap-2.5">
             <button
               onClick={() => onNavigate('results')}

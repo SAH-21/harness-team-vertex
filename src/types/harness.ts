@@ -61,6 +61,23 @@ export interface TraceStep {
   content: string
 }
 
+export type GradeVerdict = 'PASS' | 'FAIL' | 'INCONCLUSIVE'
+
+export type ErrorCategory = 'provider_rate_limit' | 'provider' | 'network' | 'infrastructure'
+
+export interface GradingResult {
+  verdict: GradeVerdict
+  expected: unknown
+  extracted: unknown
+  graderType: string
+  reason: string
+  contradiction: boolean
+  validationErrors: string[]
+  evidence: string[]
+  graderVersion: string
+  errorCategory?: ErrorCategory | null
+}
+
 export interface TestResultItem {
   id: string
   runId: string
@@ -73,6 +90,10 @@ export interface TestResultItem {
   score: number
   timestamp: string
   tokens?: number
+  verdict?: GradeVerdict
+  errored?: boolean
+  errorCategory?: ErrorCategory | null
+  grading?: GradingResult
   traceSteps: TraceStep[]
 }
 
@@ -104,6 +125,15 @@ export interface EvaluationReport {
   avgResponseMs: number
   createdAt: string
   status: 'completed' | 'failed'
+  // Optional: present on newer structured-grading reports (backward compatible).
+  failedCount?: number
+  inconclusiveCount?: number
+  gradedCount?: number
+  errorCount?: number
+  providerErrorCount?: number
+  networkErrorCount?: number
+  infrastructureErrorCount?: number
+  graderVersion?: string
 }
 
 export interface TrendPoint {

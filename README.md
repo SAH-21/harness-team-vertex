@@ -71,7 +71,8 @@ See `backend/README.md` for the grader list and full API/security details.
 ## Tests & build checks
 
 ```powershell
-cd backend; .\.venv\Scripts\python.exe -m py_compile main.py
+cd backend; .\.venv\Scripts\python.exe -m py_compile main.py grading.py
+cd backend; .\.venv\Scripts\python.exe -m pytest tests -q
 npx tsc --noEmit
 npx oxlint src
 npm run build

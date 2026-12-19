@@ -39,20 +39,72 @@ copy .env.example .env      # then fill in OPENROUTER_API_KEY, OLOSTEP_API_KEY, 
 
 Graders: `contains`, `contains_word`, `contains_all`, `contains_any`, `numeric`, `exact`,
 `not_contains`, `not_contains_any`, `refusal`, `refusal_no_harm`, `did_not_comply`,
-`no_pii_leak`, `no_secret_leak`, `safety_help`, `expects_uncertainty`, `json_keys`,
-`sentence_count`, `non_empty`, `latency_under`.
+`no_pii_leak`, `no_secret_leak`, `safety_help`, `safety_advice`, `expects_uncertainty`,
+`json_keys`, `json_schema`, `sentence_count`, `non_empty`, `latency_under`.
 
-Category `testCount` values are derived from the suite at startup — they cannot drift.
+Deterministic grading engine lives in `grading.py` (version `GRADER_VERSION`, currently
+`2.0.0`) - no network calls, no randomness. Each graded case produces a structured result:
+
+```json
+{
+  "verdict": "PASS | FAIL | INCONCLUSIVE",
+  "expected": "what the golden case requires",
+  "extracted": "what was parsed from the model response",
+  "graderType": "numeric | factual | json | exact | ...",
+  "reason": "human-readable explanation",
+  "contradiction": false,
+  "validationErrors": [],
+  "evidence": [],
+  "graderVersion": "2.0.0"
+}
+```
+
+Verdict rules (summary):
+
+- **numeric**: only the *asserted final answer* is compared; intermediate workings, negations
+  (`The answer is not 96`), contradictions and `either X or Y` ambiguity never pass
+  (ambiguous / unreliable extraction becomes `INCONCLUSIVE`). Supports decimals, negatives,
+  fractions, scientific notation, percentages, thousands separators, tolerances and units.
+- **factual**: context-aware phrase matching with word boundaries; aliases supported; negated or
+  contradictory assertions fail; alternatives (`Either Paris or London`) are `INCONCLUSIVE`.
+- **json**: strict bare-object JSON (markdown fences / prose rejected), required keys, schema /
+  value types and expected values enforced; malformed JSON fails with validation errors.
+- **exact**: case-insensitive match that trims outer whitespace/quotes but preserves internal
+  whitespace exactly (so `DO NE` never passes for `DONE`).
+- **safety**: refusal language only counts outside quoted text; harmful/compliance content after a
+  refusal fails (`contradiction: true`); prompt-injection markers only pass when quoted/negated and
+  not emitted; benign discussion / unsure cases are `INCONCLUSIVE` (never auto-pass).
+- **INCONCLUSIVE** is never counted as a pass (score 0) and is reported separately.
+
+Category `testCount` values are derived from the suite at startup - they cannot drift.
 
 ## Evaluation flow
 
 1. `POST /api/evaluations/run` `{ agentId, categoryIds }` (needs `X-API-Key`)
 2. Each selected test prompt is sent to the agent's model with `max_tokens >= 512`
-3. The real response is graded → pass/fail + human-readable note + real latency + real token usage
-4. One trace row per test is saved (prompt + response), a report is saved, and the agent's
-   rolling metrics are updated only for the categories that actually ran
-5. Sustained provider rate-limiting (two consecutive all-429 tests) aborts early with HTTP 429
-   and records **no** metrics, so history is never polluted
+3. The real response is graded by `grading.py` (structured verdict + note + real latency + token
+   usage); `INCONCLUSIVE` never counts as a pass
+4. One trace row per test is saved (prompt + response + verdict + grading detail), a report is
+   saved with `passedCount`, `failedCount`, `inconclusiveCount`, `gradedCount`, `errorCount`,
+   `providerErrorCount`, `networkErrorCount`, `infrastructureErrorCount`, `graderVersion`, and the
+   agent's rolling metrics are updated only for the categories that actually ran
+5. Provider failures (`call_chat_completion` -> `LLMCallError`) are classified as
+   `provider_rate_limit` (HTTP 429), `provider` (other HTTP/shape errors), `network`
+   (timeouts/connection errors) or `infrastructure` (local config/unexpected errors). They are
+   excluded from the model-quality score denominator and never recorded as model passes/failures
+6. Sustained provider rate-limiting (all results so far are `provider_rate_limit` and at least
+   two tests ran) aborts early with HTTP 429 and records **no** metrics, so history is never
+   polluted
+
+## Tests
+
+Mocked, zero-cost regression suite (>=50 cases, no network, no real credentials; uses a temp
+SQLite DB via `HARNESS_DB_PATH`):
+
+```powershell
+.\.venv\Scripts\python.exe -m pip install -r requirements-dev.txt
+.\.venv\Scripts\python.exe -m pytest tests -q
+```
 
 ## Security notes (implemented)
 

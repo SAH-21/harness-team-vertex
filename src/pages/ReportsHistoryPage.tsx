@@ -63,6 +63,12 @@ export default function ReportsHistoryPage() {
                 </td>
                 <td className="px-5 py-3.5 font-mono text-xs text-slate-600">
                   {rep.passedCount}/{rep.totalCount}
+                  {rep.inconclusiveCount ? (
+                    <div className="text-[10px] text-amber-600">{rep.inconclusiveCount} inconclusive</div>
+                  ) : null}
+                  {rep.errorCount ? (
+                    <div className="text-[10px] text-slate-400">{rep.errorCount} provider/infra errors</div>
+                  ) : null}
                 </td>
                 <td className="px-5 py-3.5 text-xs text-slate-500">{rep.createdAt}</td>
                 <td className="px-5 py-3.5 text-right">

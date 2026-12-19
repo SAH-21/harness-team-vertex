@@ -433,6 +433,8 @@ export default function DashboardPage({ onNavigate }: DashboardPageProps) {
                     </div>
                     <div className="text-[11px] tabular-nums text-slate-500">
                       {rep.passedCount}/{rep.totalCount} passed
+                      {rep.inconclusiveCount ? ` · ${rep.inconclusiveCount} inconclusive` : ''}
+                      {rep.errorCount ? ` · ${rep.errorCount} provider errors` : ''}
                     </div>
                   </div>
                 </div>

@@ -1,4 +1,4 @@
-import { ReactNode, useRef, useState } from 'react'
+import { ReactNode, useRef } from 'react'
 
 interface TiltCardProps {
   children: ReactNode
@@ -14,9 +14,9 @@ export default function TiltCard({
   maxTilt = 5,
 }: TiltCardProps) {
   const ref = useRef<HTMLDivElement | null>(null)
-  const [style, setStyle] = useState<React.CSSProperties>({})
-  const [spot, setSpot] = useState({ x: 50, y: 50, opacity: 0 })
+  const spotRef = useRef<HTMLDivElement | null>(null)
 
+  // Direct DOM writes (no React state) so mousemove does not re-render the subtree.
   const handleMouseMove = (e: React.MouseEvent<HTMLDivElement>) => {
     const el = ref.current
     if (!el) return
@@ -25,20 +25,21 @@ export default function TiltCard({
     const py = (e.clientY - rect.top) / rect.height
     const rotateY = (px - 0.5) * maxTilt * 2
     const rotateX = -(py - 0.5) * maxTilt * 2
-
-    setStyle({
-      transform: `perspective(900px) rotateX(${rotateX.toFixed(2)}deg) rotateY(${rotateY.toFixed(2)}deg) translateY(-2px)`,
-      transition: 'transform 120ms ease-out',
-    })
-    setSpot({ x: px * 100, y: py * 100, opacity: 1 })
+    el.style.transform = `perspective(900px) rotateX(${rotateX.toFixed(2)}deg) rotateY(${rotateY.toFixed(2)}deg) translateY(-2px)`
+    el.style.transition = 'transform 120ms ease-out'
+    if (spotRef.current) {
+      spotRef.current.style.opacity = '1'
+      spotRef.current.style.background = `radial-gradient(280px circle at ${px * 100}% ${py * 100}%, ${spotlightColor}, transparent 70%)`
+    }
   }
 
   const handleMouseLeave = () => {
-    setStyle({
-      transform: 'perspective(900px) rotateX(0deg) rotateY(0deg) translateY(0px)',
-      transition: 'transform 380ms cubic-bezier(0.22, 1, 0.36, 1)',
-    })
-    setSpot((prev) => ({ ...prev, opacity: 0 }))
+    const el = ref.current
+    if (el) {
+      el.style.transform = 'perspective(900px) rotateX(0deg) rotateY(0deg) translateY(0px)'
+      el.style.transition = 'transform 380ms cubic-bezier(0.22, 1, 0.36, 1)'
+    }
+    if (spotRef.current) spotRef.current.style.opacity = '0'
   }
 
   return (
@@ -46,17 +47,13 @@ export default function TiltCard({
       ref={ref}
       onMouseMove={handleMouseMove}
       onMouseLeave={handleMouseLeave}
-      style={style}
       className={`relative will-change-transform ${className}`}
     >
-      {/* Subtle cursor spotlight */}
+      {/* Subtle cursor spotlight (driven directly, not via render) */}
       <div
+        ref={spotRef}
         aria-hidden="true"
-        className="pointer-events-none absolute inset-0 rounded-[inherit] transition-opacity duration-300"
-        style={{
-          opacity: spot.opacity,
-          background: `radial-gradient(280px circle at ${spot.x}% ${spot.y}%, ${spotlightColor}, transparent 70%)`,
-        }}
+        className="pointer-events-none absolute inset-0 rounded-[inherit] opacity-0 transition-opacity duration-300"
       />
       <div className="relative z-10 h-full">{children}</div>
     </div>

@@ -11,7 +11,7 @@ export default function AgentConfigPage() {
   const [error, setError] = useState<string | null>(null)
 
   const [name, setName] = useState('')
-  const [model, setModel] = useState('gemini-2.5-pro')
+  const [model, setModel] = useState('nvidia/nemotron-3.5-lightning:free')
   const [customModel, setCustomModel] = useState('')
   const [addingModel, setAddingModel] = useState(false)
   const [customModels, setCustomModels] = useState<string[]>(() => {
@@ -162,18 +162,12 @@ export default function AgentConfigPage() {
                 ))}
               </optgroup>
             )}
-            <optgroup label="NVIDIA / Open Source">
-              <option value="nvidia/llama-3.1-nemotron-70b-instruct">nvidia/llama-3.1-nemotron-70b-instruct</option>
-              <option value="meta/llama-3.3-70b-instruct">meta/llama-3.3-70b-instruct</option>
-              <option value="deepseek-ai/deepseek-r1">deepseek-ai/deepseek-r1</option>
-              <option value="qwen/qwen2.5-coder-32b-instruct">qwen/qwen2.5-coder-32b-instruct</option>
-              <option value="mistralai/mixtral-8x22b-instruct-v0.1">mistralai/mixtral-8x22b-instruct-v0.1</option>
-            </optgroup>
-            <optgroup label="Proprietary">
-              <option value="gemini-2.5-pro">gemini-2.5-pro</option>
-              <option value="gemini-2.5-flash">gemini-2.5-flash</option>
-              <option value="claude-3.7-sonnet">claude-3.7-sonnet</option>
-              <option value="gpt-4o-mini">gpt-4o-mini</option>
+            <optgroup label="Free Models (OpenRouter)">
+              <option value="nvidia/nemotron-3.5-lightning:free">nvidia/nemotron-3.5-lightning:free</option>
+              <option value="nvidia/nemotron-3.5-super-vl:free">nvidia/nemotron-3.5-super-vl:free</option>
+              <option value="nvidia/nemotron-3-nano-omni-30b-a3b-reasoning:free">nvidia/nemotron-3-nano-omni-30b-a3b-reasoning:free</option>
+              <option value="recursive/flint-v1.1:free">recursive/flint-v1.1:free</option>
+              <option value="liquid/lfm-3-1.7b:free">liquid/lfm-3-1.7b:free</option>
             </optgroup>
             <option value="__custom__">Custom model ID...</option>
           </select>

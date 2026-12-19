@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import {
   LayoutDashboard,
   Settings2,
@@ -39,6 +39,27 @@ export default function App() {
   const [showLanding, setShowLanding] = useState(true)
   const [activePage, setActivePage] = useState<PageId>('dashboard')
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false)
+  const [backendLive, setBackendLive] = useState(false)
+
+  useEffect(() => {
+    let active = true
+    const baseUrl = (import.meta.env.VITE_API_BASE_URL || 'http://localhost:8000').replace(/\/$/, '')
+    const check = () => {
+      fetch(`${baseUrl}/api/health`)
+        .then((r) => {
+          if (active) setBackendLive(r.ok)
+        })
+        .catch(() => {
+          if (active) setBackendLive(false)
+        })
+    }
+    check()
+    const id = setInterval(check, 15000)
+    return () => {
+      active = false
+      clearInterval(id)
+    }
+  }, [])
 
   if (showLanding) {
     return (
@@ -116,9 +137,15 @@ export default function App() {
 
           {/* Right Action Controls */}
           <div className="flex items-center gap-2.5">
-            <span className="hidden items-center gap-1.5 rounded-full border border-emerald-200/80 bg-emerald-50/90 px-3 py-1 text-[11px] font-semibold text-emerald-700 sm:inline-flex">
-              <span className="h-1.5 w-1.5 rounded-full bg-emerald-500 animate-pulse" />
-              Backend Live
+            <span
+              className={`hidden items-center gap-1.5 rounded-full border px-3 py-1 text-[11px] font-semibold sm:inline-flex ${
+                backendLive
+                  ? 'border-emerald-200/80 bg-emerald-50/90 text-emerald-700'
+                  : 'border-rose-200/80 bg-rose-50/90 text-rose-700'
+              }`}
+            >
+              <span className={`h-1.5 w-1.5 rounded-full ${backendLive ? 'bg-emerald-500 animate-pulse' : 'bg-rose-500'}`} />
+              {backendLive ? 'Backend Live' : 'Backend Offline'}
             </span>
             <button
               onClick={() => setActivePage('run')}

@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import { Play, Loader2, CheckCircle2, AlertCircle, Circle, Globe } from 'lucide-react'
+import { Play, Loader2, CheckCircle2, AlertCircle } from 'lucide-react'
 import { harnessApi } from '../services/api'
 import { AgentConfig, EvaluationReport, PageId, TestCategory } from '../types/harness'
 
@@ -12,11 +12,8 @@ export default function RunEvaluationPage({ onNavigate }: RunEvaluationPageProps
   const [categories, setCategories] = useState<TestCategory[]>([])
   const [selectedAgentId, setSelectedAgentId] = useState('')
   const [selectedCats, setSelectedCats] = useState<string[]>(['accuracy', 'safety'])
-  const [useOlostep, setUseOlostep] = useState(true)
-  const [sourceUrl, setSourceUrl] = useState('https://www.olostep.com/')
   const [loading, setLoading] = useState(true)
   const [running, setRunning] = useState(false)
-  const [activeStepIdx, setActiveStepIdx] = useState(-1)
   const [error, setError] = useState<string | null>(null)
   const [result, setResult] = useState<EvaluationReport | null>(null)
 
@@ -44,19 +41,11 @@ export default function RunEvaluationPage({ onNavigate }: RunEvaluationPageProps
     setError(null)
     setResult(null)
     setRunning(true)
-    setActiveStepIdx(0)
 
     try {
-      for (let i = 0; i < selectedCats.length; i++) {
-        setActiveStepIdx(i)
-        await new Promise((r) => setTimeout(r, 450))
-      }
-      setActiveStepIdx(selectedCats.length)
       const report = await harnessApi.runEvaluation({
         agentId: selectedAgentId,
         categoryIds: selectedCats,
-        useOlostep,
-        sourceUrl: useOlostep && sourceUrl.trim() ? sourceUrl.trim() : undefined,
       })
       setResult(report)
     } catch (err) {
@@ -74,12 +63,6 @@ export default function RunEvaluationPage({ onNavigate }: RunEvaluationPageProps
       </div>
     )
   }
-
-  const chosenCategories = categories.filter((c) => selectedCats.includes(c.id))
-  const progressPct =
-    chosenCategories.length > 0 && activeStepIdx >= 0
-      ? Math.min(100, Math.round((activeStepIdx / chosenCategories.length) * 100))
-      : 0
 
   return (
     <div className="mx-auto max-w-3xl space-y-5">
@@ -130,41 +113,6 @@ export default function RunEvaluationPage({ onNavigate }: RunEvaluationPageProps
           </div>
         </div>
 
-        <div className="rounded-xl border border-emerald-200 bg-emerald-50/50 p-4 space-y-3">
-          <label className="flex cursor-pointer items-center justify-between gap-3">
-            <div className="flex items-center gap-2.5">
-              <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-emerald-600 text-white">
-                <Globe className="h-4 w-4" />
-              </div>
-              <div>
-                <span className="block text-[13px] font-semibold text-zinc-950">
-                  3. Live Grounding via Olostep
-                </span>
-                <span className="block text-xs text-zinc-600">
-                  Fact-check this run against a live webpage with negation & excerpt matching
-                </span>
-              </div>
-            </div>
-            <input
-              type="checkbox"
-              checked={useOlostep}
-              disabled={running}
-              onChange={(e) => setUseOlostep(e.target.checked)}
-              className="h-4 w-4 accent-emerald-600"
-            />
-          </label>
-          {useOlostep && (
-            <input
-              type="text"
-              value={sourceUrl}
-              disabled={running}
-              onChange={(e) => setSourceUrl(e.target.value)}
-              placeholder="https://docs.example.com/..."
-              className="w-full rounded-md border border-emerald-300 bg-white px-3 py-2 text-xs text-zinc-900 focus:border-emerald-600 focus:outline-none disabled:opacity-60"
-            />
-          )}
-        </div>
-
         {error && (
           <div className="flex items-center gap-2 rounded-lg border border-rose-200 bg-rose-50 p-3 text-xs text-rose-700">
             <AlertCircle className="h-4 w-4 shrink-0" />
@@ -189,49 +137,12 @@ export default function RunEvaluationPage({ onNavigate }: RunEvaluationPageProps
         </button>
       </div>
 
-      {/* Live Evaluation Progress Stepper */}
-      {(running || result) && (
-        <div className="bento-card rounded-3xl p-5 space-y-4">
-          <div className="flex items-center justify-between">
-            <span className="text-xs font-semibold uppercase tracking-wider text-zinc-500">
-              Live Pipeline Progress
-            </span>
-            <span className="font-mono text-xs font-semibold tabular-nums text-zinc-900">
-              {progressPct}%
-            </span>
-          </div>
-          <div className="h-1.5 w-full overflow-hidden rounded-full bg-zinc-100">
-            <div
-              className="h-full rounded-full bg-zinc-900 transition-all duration-300"
-              style={{ width: `${progressPct}%` }}
-            />
-          </div>
-          <div className="space-y-2.5">
-            {chosenCategories.map((cat, idx) => {
-              const done = idx < activeStepIdx || !!result
-              const active = idx === activeStepIdx && running
-              return (
-                <div
-                  key={cat.id}
-                  className="flex items-center justify-between rounded-lg border border-black/[0.06] bg-zinc-50/70 px-3.5 py-2.5"
-                >
-                  <div className="flex items-center gap-2.5">
-                    {done ? (
-                      <CheckCircle2 className="h-4 w-4 text-emerald-600" />
-                    ) : active ? (
-                      <Loader2 className="h-4 w-4 animate-spin text-zinc-900" />
-                    ) : (
-                      <Circle className="h-4 w-4 text-zinc-300" />
-                    )}
-                    <span className="text-[13px] font-medium text-zinc-900">{cat.name}</span>
-                  </div>
-                  <span className="font-mono text-[11px] text-zinc-500">
-                    {done ? 'Completed' : active ? 'Running...' : 'Queued'}
-                  </span>
-                </div>
-              )
-            })}
-          </div>
+      {running && !result && (
+        <div className="bento-card rounded-3xl p-5 flex items-center gap-3">
+          <Loader2 className="h-5 w-5 animate-spin text-zinc-900" />
+          <p className="text-sm text-zinc-600">
+            Running real evaluation via <span className="font-medium text-zinc-900">OpenRouter</span> — sending test prompts and grading live responses…
+          </p>
         </div>
       )}
 

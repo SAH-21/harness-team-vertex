@@ -20,14 +20,16 @@ export default function OlostepGroundingPage() {
   const [claim, setClaim] = useState(
     'According to https://example-research.org/2026-agent-index, AI agent adoption grew 44%.'
   )
-  const [sourceUrl, setSourceUrl] = useState('https://example-research.org/2026-agent-index')
+  const [sourceUrl, setSourceUrl] = useState('')
   const [verifying, setVerifying] = useState(false)
   const [verification, setVerification] = useState<OlostepVerification | null>(null)
+  const [verifyError, setVerifyError] = useState<string | null>(null)
 
   // Live URL -> Test Suite Generator state
   const [crawlUrl, setCrawlUrl] = useState('https://www.olostep.com/')
   const [generating, setGenerating] = useState(false)
   const [generatedTests, setGeneratedTests] = useState<GeneratedTestCase[]>([])
+  const [generateError, setGenerateError] = useState<string | null>(null)
 
   // Freshness / Knowledge Drift Monitor state
   const [monitorUrl, setMonitorUrl] = useState('https://www.olostep.com/')
@@ -69,12 +71,15 @@ export default function OlostepGroundingPage() {
 
   const handleVerify = async (e: React.FormEvent) => {
     e.preventDefault()
-    if (!claim.trim() || !sourceUrl.trim()) return
+    if (!claim.trim()) return
     setVerifying(true)
     setVerification(null)
+    setVerifyError(null)
     try {
-      const res = await harnessApi.verifyClaimWithOlostep({ claim, sourceUrl })
+      const res = await harnessApi.verifyClaimWithOlostep({ claim, sourceUrl: sourceUrl.trim() })
       setVerification(res)
+    } catch (err) {
+      setVerifyError(err instanceof Error ? err.message : 'Verification failed. Check if backend is running.')
     } finally {
       setVerifying(false)
     }
@@ -84,9 +89,12 @@ export default function OlostepGroundingPage() {
     e.preventDefault()
     if (!crawlUrl.trim()) return
     setGenerating(true)
+    setGenerateError(null)
     try {
       const tests = await harnessApi.generateTestsFromUrl(crawlUrl)
       setGeneratedTests(tests)
+    } catch (err) {
+      setGenerateError(err instanceof Error ? err.message : 'Failed to generate tests. Check if backend is running.')
     } finally {
       setGenerating(false)
     }
@@ -180,11 +188,12 @@ export default function OlostepGroundingPage() {
               />
             </div>
             <div>
-              <label className="block text-xs font-semibold text-slate-700">Cited Source URL</label>
+              <label className="block text-xs font-semibold text-slate-700">Cited Source URL (Optional)</label>
               <input
-                type="url"
+                type="text"
                 value={sourceUrl}
                 onChange={(e) => setSourceUrl(e.target.value)}
+                placeholder="Auto — leave blank to detect URL from claim or auto-search the web"
                 className="mt-1 w-full rounded-xl border border-slate-200 bg-white px-3 py-2 font-mono text-xs text-slate-900 focus:border-indigo-500 focus:outline-none"
               />
             </div>
@@ -204,6 +213,10 @@ export default function OlostepGroundingPage() {
               )}
             </button>
           </form>
+
+          {verifyError && (
+            <div className="rounded-xl border border-rose-200 bg-rose-50 px-3 py-2 text-xs text-rose-700">{verifyError}</div>
+          )}
 
           {verification && (
             <div
@@ -275,6 +288,10 @@ export default function OlostepGroundingPage() {
               )}
             </button>
           </form>
+
+          {generateError && (
+            <div className="rounded-xl border border-rose-200 bg-rose-50 px-3 py-2 text-xs text-rose-700">{generateError}</div>
+          )}
 
           {generatedTests.length > 0 ? (
             <div className="space-y-2.5 pt-1">
@@ -399,14 +416,6 @@ export default function OlostepGroundingPage() {
         )}
       </div>
 
-      {/* Backend Integration Contract Note */}
-      <div className="bento-card rounded-2xl p-4 text-xs text-slate-600">
-        <span className="font-semibold text-slate-900">Backend Integration Ready:</span>{' '}
-        Wire your <code className="rounded bg-slate-100 px-1.5 py-0.5 font-mono text-slate-800">OLOSTEP_API_KEY</code> in your backend and point{' '}
-        <code className="rounded bg-slate-100 px-1.5 py-0.5 font-mono text-slate-800">POST /api/olostep/verify</code> and{' '}
-        <code className="rounded bg-slate-100 px-1.5 py-0.5 font-mono text-slate-800">POST /api/olostep/generate-tests</code> in{' '}
-        <code className="rounded bg-slate-100 px-1.5 py-0.5 font-mono text-slate-800">src/services/api.ts</code>.
-      </div>
     </div>
   )
 }

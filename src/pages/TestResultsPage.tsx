@@ -42,18 +42,25 @@ export default function TestResultsPage() {
   const filtered = results.filter((r) => {
     const matchesStatus =
       filter === 'all' || (filter === 'passed' ? r.passed : !r.passed)
+    const q = query.toLowerCase()
     const matchesQuery =
-      r.testName.toLowerCase().includes(query.toLowerCase()) ||
-      r.agentName.toLowerCase().includes(query.toLowerCase()) ||
-      r.category.toLowerCase().includes(query.toLowerCase())
+      (r.testName ?? '').toLowerCase().includes(q) ||
+      (r.agentName ?? '').toLowerCase().includes(q) ||
+      (r.category ?? '').toLowerCase().includes(q)
     return matchesStatus && matchesQuery
   })
 
   const handleCopyJson = () => {
     if (!selected) return
-    navigator.clipboard.writeText(JSON.stringify(selected, null, 2))
-    setCopied(true)
-    setTimeout(() => setCopied(false), 1500)
+    navigator.clipboard
+      .writeText(JSON.stringify(selected, null, 2))
+      .then(() => {
+        setCopied(true)
+        setTimeout(() => setCopied(false), 1500)
+      })
+      .catch(() => {
+        /* clipboard unavailable — ignore */
+      })
   }
 
   if (loading) {

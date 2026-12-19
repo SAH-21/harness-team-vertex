@@ -223,6 +223,7 @@ export default function NeuralBrain3D({ className = '' }: { className?: string }
       window.removeEventListener('mousemove', onPointerMove)
       window.removeEventListener('resize', onResize)
       renderer.dispose()
+      renderer.forceContextLoss()
       if (renderer.domElement.parentNode === container) {
         container.removeChild(renderer.domElement)
       }

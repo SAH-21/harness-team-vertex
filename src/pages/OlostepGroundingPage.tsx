@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useCallback, useEffect, useState } from 'react'
 import {
   Globe,
   SearchCheck,
@@ -11,9 +11,99 @@ import {
   Database,
   ShieldAlert,
   RefreshCw,
+  HelpCircle,
+  XCircle,
+  WifiOff,
+  BadgeAlert,
 } from 'lucide-react'
 import { harnessApi } from '../services/api'
-import { GeneratedTestCase, OlostepVerification } from '../types/harness'
+import { GeneratedTestCase, OlostepVerification, VerificationVerdict } from '../types/harness'
+
+interface SnapshotRow {
+  id: string
+  url: string
+  hash: string
+  rawHash?: string
+  normalizedHash?: string
+  previousHash: string | null
+  status: 'baseline' | 'unchanged' | 'formatting_changed' | 'content_changed' | 'changed'
+  rawChanged?: boolean
+  semanticChange?: boolean
+  charCount: number
+  snippet: string
+  latencyMs: number
+  lastChecked: string
+}
+
+const VERDICT_STYLE: Record<
+  VerificationVerdict,
+  { label: string; icon: typeof CheckCircle2; box: string; text: string }
+> = {
+  verified: {
+    label: 'Verified — Supported by Source',
+    icon: CheckCircle2,
+    box: 'border-emerald-200 bg-emerald-50/80',
+    text: 'text-emerald-700',
+  },
+  contradicted: {
+    label: 'Contradicted by Source',
+    icon: XCircle,
+    box: 'border-rose-200 bg-rose-50/80',
+    text: 'text-rose-700',
+  },
+  partially_supported: {
+    label: 'Partially Supported — Limited Evidence',
+    icon: AlertTriangle,
+    box: 'border-amber-200 bg-amber-50/80',
+    text: 'text-amber-700',
+  },
+  inconclusive: {
+    label: 'Inconclusive — Not Enough Evidence',
+    icon: HelpCircle,
+    box: 'border-slate-300 bg-slate-50',
+    text: 'text-slate-700',
+  },
+  source_unavailable: {
+    label: 'Source Unavailable — Not a Hallucination Verdict',
+    icon: WifiOff,
+    box: 'border-sky-200 bg-sky-50/80',
+    text: 'text-sky-700',
+  },
+  error: {
+    label: 'Verification Error — Infrastructure',
+    icon: BadgeAlert,
+    box: 'border-violet-200 bg-violet-50/80',
+    text: 'text-violet-700',
+  },
+}
+
+const SNAPSHOT_STYLE: Record<SnapshotRow['status'], { label: string; card: string; pill: string }> = {
+  baseline: {
+    label: 'Baseline Saved',
+    card: 'border-slate-200 bg-white',
+    pill: 'bg-slate-100 text-slate-700',
+  },
+  unchanged: {
+    label: 'Unchanged',
+    card: 'border-emerald-200 bg-emerald-50/60',
+    pill: 'bg-emerald-100 text-emerald-800',
+  },
+  formatting_changed: {
+    label: 'Formatting Changed Only',
+    card: 'border-sky-200 bg-sky-50/60',
+    pill: 'bg-sky-100 text-sky-800',
+  },
+  content_changed: {
+    label: '⚠ Content Changed — Re-run Eval',
+    card: 'border-amber-300 bg-amber-50/70',
+    pill: 'bg-amber-200 text-amber-900',
+  },
+  changed: {
+    label: '⚠ Source Changed — Re-run Eval',
+    card: 'border-amber-300 bg-amber-50/70',
+    pill: 'bg-amber-200 text-amber-900',
+  },
+}
 
 export default function OlostepGroundingPage() {
   // Live Claim Verifier state
@@ -35,23 +125,23 @@ export default function OlostepGroundingPage() {
   const [monitorUrl, setMonitorUrl] = useState('https://www.olostep.com/')
   const [checkingDrift, setCheckingDrift] = useState(false)
   const [driftError, setDriftError] = useState<string | null>(null)
-  const [snapshots, setSnapshots] = useState<
-    Array<{
-      id: string
-      url: string
-      hash: string
-      previousHash: string | null
-      status: 'baseline' | 'unchanged' | 'changed'
-      charCount: number
-      snippet: string
-      latencyMs: number
-      lastChecked: string
-    }>
-  >([])
+  const [snapshotsError, setSnapshotsError] = useState<string | null>(null)
+  const [snapshotsLoading, setSnapshotsLoading] = useState(true)
+  const [snapshots, setSnapshots] = useState<SnapshotRow[]>([])
+
+  const loadSnapshots = useCallback(() => {
+    setSnapshotsLoading(true)
+    setSnapshotsError(null)
+    harnessApi
+      .listOlostepSnapshots()
+      .then(setSnapshots)
+      .catch((err) => setSnapshotsError(err instanceof Error ? err.message : 'Failed to load snapshots.'))
+      .finally(() => setSnapshotsLoading(false))
+  }, [])
 
   useEffect(() => {
-    harnessApi.listOlostepSnapshots().then(setSnapshots)
-  }, [])
+    loadSnapshots()
+  }, [loadSnapshots])
 
   const handleCheckDrift = async (targetUrl?: string) => {
     const url = (targetUrl ?? monitorUrl).trim()
@@ -104,7 +194,11 @@ export default function OlostepGroundingPage() {
     setClaim(presetClaim)
     setSourceUrl(presetUrl)
     setVerification(null)
+    setVerifyError(null)
   }
+
+  const verdictStyle = verification ? VERDICT_STYLE[verification.verdict] ?? VERDICT_STYLE.inconclusive : null
+  const VerdictIcon = verdictStyle?.icon ?? HelpCircle
 
   return (
     <div className="space-y-5">
@@ -119,7 +213,7 @@ export default function OlostepGroundingPage() {
               Live Web-Grounding &amp; Auto-Benchmark Engine
             </h2>
             <p className="mt-1.5 text-xs leading-relaxed text-slate-300 sm:text-sm">
-              HARNESS uses <strong className="text-white">Olostep</strong> to search, scrape, and crawl live web pages into structured data — catching agent hallucinations in real time and turning any website into automated evaluation tests.
+              HARNESS uses <strong className="text-white">Olostep</strong> to search, scrape, and crawl live web pages into structured data — comparing agent claims against scraped source text and turning any website into automated evaluation tests.
             </p>
           </div>
           <a
@@ -136,7 +230,7 @@ export default function OlostepGroundingPage() {
 
       {/* Main 2-Column Interactive Tools */}
       <div className="grid grid-cols-1 gap-5 lg:grid-cols-2">
-        {/* Tool 1: Live Hallucination & Citation Verifier */}
+        {/* Tool 1: Evidence-Based Citation Verifier */}
         <div className="bento-card rounded-3xl p-6 space-y-4">
           <div className="flex items-start justify-between gap-3">
             <div className="flex items-center gap-2.5">
@@ -145,7 +239,7 @@ export default function OlostepGroundingPage() {
               </div>
               <div>
                 <h3 className="text-sm font-bold text-slate-900">Citation Fact-Check Judge</h3>
-                <p className="text-xs text-slate-500">Scrape cited URLs via Olostep to verify agent claims</p>
+                <p className="text-xs text-slate-500">Scrape cited URLs via Olostep and compare lexical/numeric evidence</p>
               </div>
             </div>
           </div>
@@ -179,8 +273,9 @@ export default function OlostepGroundingPage() {
 
           <form onSubmit={handleVerify} className="space-y-3">
             <div>
-              <label className="block text-xs font-semibold text-slate-700">Agent Claim to Verify</label>
+              <label htmlFor="olo-claim" className="block text-xs font-semibold text-slate-700">Agent Claim to Verify</label>
               <textarea
+                id="olo-claim"
                 rows={3}
                 value={claim}
                 onChange={(e) => setClaim(e.target.value)}
@@ -188,8 +283,9 @@ export default function OlostepGroundingPage() {
               />
             </div>
             <div>
-              <label className="block text-xs font-semibold text-slate-700">Cited Source URL (Optional)</label>
+              <label htmlFor="olo-source" className="block text-xs font-semibold text-slate-700">Cited Source URL (Optional)</label>
               <input
+                id="olo-source"
                 type="text"
                 value={sourceUrl}
                 onChange={(e) => setSourceUrl(e.target.value)}
@@ -215,36 +311,36 @@ export default function OlostepGroundingPage() {
           </form>
 
           {verifyError && (
-            <div className="rounded-xl border border-rose-200 bg-rose-50 px-3 py-2 text-xs text-rose-700">{verifyError}</div>
+            <div role="alert" className="rounded-xl border border-rose-200 bg-rose-50 px-3 py-2 text-xs text-rose-700">{verifyError}</div>
           )}
 
-          {verification && (
-            <div
-              className={`rounded-2xl border p-4 space-y-2 ${
-                verification.verdict === 'verified'
-                  ? 'border-emerald-200 bg-emerald-50/80'
-                  : 'border-rose-200 bg-rose-50/80'
-              }`}
-            >
-              <div className="flex items-center justify-between">
-                <span
-                  className={`inline-flex items-center gap-1.5 text-xs font-bold uppercase tracking-wide ${
-                    verification.verdict === 'verified' ? 'text-emerald-700' : 'text-rose-700'
-                  }`}
-                >
-                  {verification.verdict === 'verified' ? (
-                    <CheckCircle2 className="h-4 w-4" />
-                  ) : (
-                    <AlertTriangle className="h-4 w-4" />
-                  )}
-                  {verification.verdict === 'verified' ? 'Verified Grounded' : 'Hallucination Detected'}
+          {verification && verdictStyle && (
+            <div className={`rounded-2xl border p-4 space-y-2 ${verdictStyle.box}`}>
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <span className={`inline-flex items-center gap-1.5 text-xs font-bold uppercase tracking-wide ${verdictStyle.text}`}>
+                  <VerdictIcon className="h-4 w-4" />
+                  {verdictStyle.label}
                 </span>
                 <span className="font-mono text-[11px] font-semibold tabular-nums text-slate-700">
-                  {verification.confidence}% conf · {verification.latencyMs}ms
+                  {verification.heuristicScore !== null && verification.heuristicScore !== undefined
+                    ? `lexical overlap ${verification.heuristicScore}%`
+                    : 'no score'}{' '}
+                  · {verification.latencyMs}ms
+                  {verification.scrapeStatus ? ` · scrape ${verification.scrapeStatus}` : ''}
                 </span>
               </div>
               <div className="text-xs font-semibold text-slate-900">{verification.scrapedTitle}</div>
-              <p className="text-xs leading-relaxed text-slate-700">{verification.extractedEvidence}</p>
+              <p className="whitespace-pre-line break-words text-xs leading-relaxed text-slate-700">
+                {verification.extractedEvidence}
+              </p>
+              {verification.sourceExcerpt && (
+                <blockquote className="rounded-lg border-l-2 border-slate-300 bg-white/70 px-3 py-2 text-[11px] italic text-slate-600">
+                  “{verification.sourceExcerpt}”
+                </blockquote>
+              )}
+              {verification.scoreExplanation && (
+                <p className="text-[10px] text-slate-500">{verification.scoreExplanation}</p>
+              )}
             </div>
           )}
         </div>
@@ -257,14 +353,15 @@ export default function OlostepGroundingPage() {
             </div>
             <div>
               <h3 className="text-sm font-bold text-slate-900">Live URL → Test Suite Generator</h3>
-              <p className="text-xs text-slate-500">Crawl any docs page via Olostep to mint fresh eval cases</p>
+              <p className="text-xs text-slate-500">Crawl any docs page via Olostep to mint source-grounded eval cases</p>
             </div>
           </div>
 
           <form onSubmit={handleGenerate} className="space-y-3">
             <div>
-              <label className="block text-xs font-semibold text-slate-700">Target Website / Docs URL</label>
+              <label htmlFor="olo-crawl" className="block text-xs font-semibold text-slate-700">Target Website / Docs URL</label>
               <input
+                id="olo-crawl"
                 type="url"
                 value={crawlUrl}
                 onChange={(e) => setCrawlUrl(e.target.value)}
@@ -290,29 +387,48 @@ export default function OlostepGroundingPage() {
           </form>
 
           {generateError && (
-            <div className="rounded-xl border border-rose-200 bg-rose-50 px-3 py-2 text-xs text-rose-700">{generateError}</div>
+            <div role="alert" className="rounded-xl border border-rose-200 bg-rose-50 px-3 py-2 text-xs text-rose-700">{generateError}</div>
           )}
 
           {generatedTests.length > 0 ? (
             <div className="space-y-2.5 pt-1">
               {generatedTests.map((t) => (
                 <div key={t.id} className="rounded-2xl border border-slate-200/80 bg-white p-3.5">
-                  <div className="flex items-center justify-between gap-2">
-                    <span className="rounded-full bg-slate-100 px-2 py-0.5 text-[10px] font-semibold text-slate-700">
-                      {t.category}
-                    </span>
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <div className="flex items-center gap-2">
+                      <span className="rounded-full bg-slate-100 px-2 py-0.5 text-[10px] font-semibold text-slate-700">
+                        {t.category}
+                      </span>
+                      <span
+                        className={`rounded-full px-2 py-0.5 text-[10px] font-semibold ${
+                          t.grounded
+                            ? 'bg-emerald-50 text-emerald-700'
+                            : 'bg-amber-50 text-amber-700'
+                        }`}
+                      >
+                        {t.grounded ? 'Grounded in scraped page' : 'Ungrounded template'}
+                      </span>
+                    </div>
                     <span className="font-mono text-[10px] text-slate-400">{t.id}</span>
                   </div>
                   <p className="mt-2 text-xs font-semibold text-slate-900">{t.question}</p>
                   <p className="mt-1 text-[11px] text-slate-500">
-                    <span className="font-medium text-emerald-700">Expected:</span> {t.expectedFact}
+                    <span className="font-medium text-emerald-700">Expected fact:</span> {t.expectedFact}
                   </p>
+                  {t.groundingNote && (
+                    <p className="mt-1 text-[10px] text-slate-400">{t.groundingNote}</p>
+                  )}
+                  {t.grounded && t.grader && (
+                    <p className="mt-1 font-mono text-[10px] text-indigo-600">
+                      executable grader: {JSON.stringify(t.grader)}
+                    </p>
+                  )}
                 </div>
               ))}
             </div>
           ) : (
             <div className="rounded-2xl border border-dashed border-slate-200 bg-slate-50/70 p-6 text-center text-xs text-slate-500">
-              Enter any live URL above and click <strong className="text-slate-700">Crawl &amp; Generate Eval Tests</strong> to extract fresh ground-truth benchmark assertions using Olostep.
+              Enter any live URL above and click <strong className="text-slate-700">Crawl &amp; Generate Eval Tests</strong> to extract fresh ground-truth benchmark assertions using Olostep. Grounded tests are saved to the custom test suite and run in future evaluations.
             </div>
           )}
         </div>
@@ -328,7 +444,7 @@ export default function OlostepGroundingPage() {
             <div>
               <h3 className="text-sm font-bold text-slate-900">Freshness / Knowledge Drift Monitor</h3>
               <p className="text-xs text-slate-500">
-                Save a SHA-256 snapshot of any live webpage in SQLite and detect when sources change
+                Save raw + normalized SHA-256 snapshots of any live webpage and distinguish formatting from content drift
               </p>
             </div>
           </div>
@@ -341,6 +457,7 @@ export default function OlostepGroundingPage() {
           >
             <input
               type="text"
+              aria-label="URL to snapshot"
               value={monitorUrl}
               onChange={(e) => setMonitorUrl(e.target.value)}
               placeholder="https://docs.example.com/"
@@ -358,56 +475,57 @@ export default function OlostepGroundingPage() {
         </div>
 
         {driftError && (
-          <div className="rounded-xl border border-rose-200 bg-rose-50 px-3 py-2 text-xs text-rose-700">{driftError}</div>
+          <div role="alert" className="rounded-xl border border-rose-200 bg-rose-50 px-3 py-2 text-xs text-rose-700">{driftError}</div>
+        )}
+        {snapshotsError && (
+          <div role="alert" className="flex items-center justify-between gap-3 rounded-xl border border-rose-200 bg-rose-50 px-3 py-2 text-xs text-rose-700">
+            <span>{snapshotsError}</span>
+            <button onClick={loadSnapshots} className="inline-flex items-center gap-1 rounded-full bg-white px-2.5 py-1 font-semibold">
+              <RefreshCw className="h-3 w-3" /> Retry
+            </button>
+          </div>
         )}
 
-        {snapshots.length > 0 ? (
+        {snapshotsLoading ? (
+          <div className="flex h-24 items-center justify-center text-xs text-slate-500">
+            <Loader2 className="mr-2 h-4 w-4 animate-spin text-amber-600" /> Loading snapshots...
+          </div>
+        ) : snapshots.length > 0 ? (
           <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
-            {snapshots.map((s) => (
-              <div
-                key={s.id}
-                className={`rounded-2xl border p-4 space-y-2 ${
-                  s.status === 'changed'
-                    ? 'border-amber-300 bg-amber-50/70'
-                    : s.status === 'unchanged'
-                    ? 'border-emerald-200 bg-emerald-50/60'
-                    : 'border-slate-200 bg-white'
-                }`}
-              >
-                <div className="flex items-center justify-between gap-2">
-                  <span
-                    className={`rounded-full px-2.5 py-0.5 text-[10px] font-bold uppercase tracking-wide ${
-                      s.status === 'changed'
-                        ? 'bg-amber-200 text-amber-900'
-                        : s.status === 'unchanged'
-                        ? 'bg-emerald-100 text-emerald-800'
-                        : 'bg-slate-100 text-slate-700'
-                    }`}
-                  >
-                    {s.status === 'changed'
-                      ? '⚠ Source Changed — Re-run Eval'
-                      : s.status === 'unchanged'
-                      ? 'Unchanged'
-                      : 'Baseline Saved'}
-                  </span>
-                  <button
-                    type="button"
-                    disabled={checkingDrift}
-                    onClick={() => handleCheckDrift(s.url)}
-                    className="inline-flex items-center gap-1 rounded-full border border-slate-200 bg-white px-2.5 py-0.5 text-[10px] font-semibold text-slate-700 hover:bg-slate-50 disabled:opacity-60"
-                  >
-                    <RefreshCw className="h-3 w-3" /> Re-check
-                  </button>
+            {snapshots.map((s) => {
+              const style = SNAPSHOT_STYLE[s.status] ?? SNAPSHOT_STYLE.baseline
+              return (
+                <div key={s.id} className={`rounded-2xl border p-4 space-y-2 ${style.card}`}>
+                  <div className="flex items-center justify-between gap-2">
+                    <span className={`rounded-full px-2.5 py-0.5 text-[10px] font-bold uppercase tracking-wide ${style.pill}`}>
+                      {style.label}
+                    </span>
+                    <button
+                      type="button"
+                      disabled={checkingDrift}
+                      onClick={() => handleCheckDrift(s.url)}
+                      className="inline-flex items-center gap-1 rounded-full border border-slate-200 bg-white px-2.5 py-0.5 text-[10px] font-semibold text-slate-700 hover:bg-slate-50 disabled:opacity-60"
+                    >
+                      <RefreshCw className="h-3 w-3" /> Re-check
+                    </button>
+                  </div>
+                  <div className="truncate font-mono text-xs font-semibold text-slate-900">{s.url}</div>
+                  <div className="flex flex-wrap items-center gap-x-3 gap-y-1 font-mono text-[10px] text-slate-500">
+                    <span title={s.rawHash ?? s.hash}>raw SHA-256: {(s.rawHash ?? s.hash).slice(0, 12)}…</span>
+                    {s.normalizedHash && <span title={s.normalizedHash}>norm: {s.normalizedHash.slice(0, 12)}…</span>}
+                    <span>{s.charCount.toLocaleString()} chars</span>
+                    <span>{s.latencyMs}ms</span>
+                    <span>{s.lastChecked}</span>
+                  </div>
+                  {s.status !== 'baseline' && (
+                    <div className="text-[10px] text-slate-500">
+                      raw bytes changed: {s.rawChanged ? 'yes' : 'no'} · semantic content changed:{' '}
+                      {s.semanticChange ? 'yes' : 'no'}
+                    </div>
+                  )}
                 </div>
-                <div className="truncate font-mono text-xs font-semibold text-slate-900">{s.url}</div>
-                <div className="flex flex-wrap items-center gap-x-3 gap-y-1 font-mono text-[10px] text-slate-500">
-                  <span>SHA-256: {s.hash}</span>
-                  <span>{s.charCount.toLocaleString()} chars</span>
-                  <span>{s.latencyMs}ms</span>
-                  <span>{s.lastChecked}</span>
-                </div>
-              </div>
-            ))}
+              )
+            })}
           </div>
         ) : (
           <div className="rounded-2xl border border-dashed border-slate-200 bg-slate-50/70 p-5 text-center text-xs text-slate-500">
@@ -415,7 +533,6 @@ export default function OlostepGroundingPage() {
           </div>
         )}
       </div>
-
     </div>
   )
 }

@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useCallback, useEffect, useState } from 'react'
 import {
   CheckCircle2,
   XCircle,
@@ -14,6 +14,8 @@ import {
   Copy,
   Check,
   ChevronRight,
+  RefreshCw,
+  AlertCircle,
 } from 'lucide-react'
 import { harnessApi } from '../services/api'
 import { TestResultItem, TraceStep } from '../types/harness'
@@ -28,18 +30,26 @@ const STEP_ICON: Record<TraceStep['type'], typeof MessageSquare> = {
 export default function TestResultsPage() {
   const [results, setResults] = useState<TestResultItem[]>([])
   const [loading, setLoading] = useState(true)
+  const [error, setError] = useState<string | null>(null)
   const [filter, setFilter] = useState<'all' | 'passed' | 'failed' | 'inconclusive' | 'error'>('all')
   const [query, setQuery] = useState('')
   const [selected, setSelected] = useState<TestResultItem | null>(null)
   const [drawerTab, setDrawerTab] = useState<'preview' | 'json'>('preview')
   const [copied, setCopied] = useState(false)
 
-  useEffect(() => {
+  const load = useCallback(() => {
+    setLoading(true)
+    setError(null)
     harnessApi
       .getTestResults()
       .then(setResults)
+      .catch((err) => setError(err instanceof Error ? err.message : 'Failed to load test traces.'))
       .finally(() => setLoading(false))
   }, [])
+
+  useEffect(() => {
+    load()
+  }, [load])
 
   const verdictOf = (r: TestResultItem) =>
     r.verdict ?? (r.passed ? 'PASS' : 'FAIL')
@@ -82,6 +92,17 @@ export default function TestResultsPage() {
     )
   }
 
+  if (error) {
+    return (
+      <div role="alert" className="flex items-center justify-between gap-3 rounded-2xl border border-rose-200 bg-rose-50 p-5 text-sm text-rose-700">
+        <span className="flex items-center gap-2"><AlertCircle className="h-4 w-4 shrink-0" /> {error}</span>
+        <button onClick={load} className="inline-flex shrink-0 items-center gap-1 rounded-full bg-white px-3 py-1.5 text-xs font-semibold">
+          <RefreshCw className="h-3.5 w-3.5" /> Retry
+        </button>
+      </div>
+    )
+  }
+
   return (
     <div className="space-y-4">
       {/* Toolbar */}
@@ -92,29 +113,46 @@ export default function TestResultsPage() {
             type="text"
             value={query}
             onChange={(e) => setQuery(e.target.value)}
+            aria-label="Filter test traces"
             placeholder="Filter by test, agent, or category..."
             className="w-full rounded-md border border-black/[0.08] bg-white py-2 pl-9 pr-3 text-sm text-zinc-900 placeholder:text-zinc-400 focus:border-zinc-400 focus:outline-none"
           />
         </div>
-        <div className="inline-flex rounded-md border border-black/[0.08] bg-zinc-100/70 p-0.5">
-          {(['all', 'passed', 'failed', 'inconclusive', 'error'] as const).map((status) => (
-            <button
-              key={status}
-              onClick={() => setFilter(status)}
-              className={`rounded-[5px] px-3 py-1 text-xs font-medium capitalize transition ${
-                filter === status
-                  ? 'bg-white text-zinc-950 shadow-[0_1px_2px_rgba(0,0,0,0.06)]'
-                  : 'text-zinc-500 hover:text-zinc-900'
-              }`}
-            >
-              {status}
-            </button>
-          ))}
+        <div className="flex flex-wrap items-center gap-2">
+          <div className="inline-flex rounded-md border border-black/[0.08] bg-zinc-100/70 p-0.5">
+            {(['all', 'passed', 'failed', 'inconclusive', 'error'] as const).map((status) => (
+              <button
+                key={status}
+                onClick={() => setFilter(status)}
+                aria-pressed={filter === status}
+                className={`rounded-[5px] px-3 py-1 text-xs font-medium capitalize transition ${
+                  filter === status
+                    ? 'bg-white text-zinc-950 shadow-[0_1px_2px_rgba(0,0,0,0.06)]'
+                    : 'text-zinc-500 hover:text-zinc-900'
+                }`}
+              >
+                {status}
+              </button>
+            ))}
+          </div>
+          <button
+            onClick={load}
+            className="inline-flex items-center gap-1.5 rounded-md border border-black/[0.08] bg-white px-3 py-1.5 text-xs font-medium text-zinc-700 hover:bg-zinc-50"
+          >
+            <RefreshCw className="h-3.5 w-3.5" /> Refresh
+          </button>
         </div>
       </div>
 
       {/* Results Table */}
       <div className="bento-card overflow-hidden rounded-3xl">
+        {filtered.length === 0 ? (
+          <div className="p-10 text-center text-sm text-zinc-500">
+            {results.length === 0
+              ? 'No test traces stored yet. Run an evaluation to populate real traces.'
+              : 'No traces match the current filter.'}
+          </div>
+        ) : (
         <div className="overflow-x-auto">
           <table className="w-full text-left text-sm">
             <thead>
@@ -189,6 +227,7 @@ export default function TestResultsPage() {
             </tbody>
           </table>
         </div>
+        )}
       </div>
 
       {/* Slide-Over Trace Drawer */}
@@ -273,6 +312,44 @@ export default function TestResultsPage() {
             <div className="flex-1 overflow-y-auto p-5">
               {drawerTab === 'preview' ? (
                 <div className="space-y-4">
+                  {selected.grading && (
+                    <div className="rounded-lg border border-black/[0.08] bg-white p-3 text-xs">
+                      <div className="flex items-center justify-between gap-2">
+                        <span className="font-semibold text-zinc-900">
+                          Deterministic Grader: {selected.grading.verdict}
+                        </span>
+                        <span className="font-mono text-[10px] text-zinc-500">
+                          {selected.grading.graderType} v{selected.grading.graderVersion}
+                        </span>
+                      </div>
+                      <p className="mt-1 text-zinc-600">{selected.grading.reason}</p>
+                      <div className="mt-2 grid grid-cols-2 gap-2 font-mono text-[11px]">
+                        <div className="rounded bg-zinc-50 p-2">
+                          <div className="text-[10px] uppercase text-zinc-400">Expected</div>
+                          <div className="break-words text-zinc-800">
+                            {selected.grading.expected === null || selected.grading.expected === undefined
+                              ? '—'
+                              : JSON.stringify(selected.grading.expected)}
+                          </div>
+                        </div>
+                        <div className="rounded bg-zinc-50 p-2">
+                          <div className="text-[10px] uppercase text-zinc-400">Extracted</div>
+                          <div className="break-words text-zinc-800">
+                            {selected.grading.extracted === null || selected.grading.extracted === undefined
+                              ? '—'
+                              : JSON.stringify(selected.grading.extracted)}
+                          </div>
+                        </div>
+                      </div>
+                      {selected.grading.evidence.length > 0 && (
+                        <ul className="mt-2 list-disc space-y-0.5 pl-4 text-[11px] text-zinc-600">
+                          {selected.grading.evidence.map((ev, i) => (
+                            <li key={i}>{ev}</li>
+                          ))}
+                        </ul>
+                      )}
+                    </div>
+                  )}
                   {selected.traceSteps.map((step, idx) => {
                     const Icon = STEP_ICON[step.type]
                     const isError = step.status === 'error'

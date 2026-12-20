@@ -5,8 +5,9 @@
   "type": "module",
   "scripts": {
     "dev": "vite",
-    "build": "vite build",
-    "lint": "oxlint",
+    "type-check": "tsc --noEmit",
+    "lint": "oxlint src",
+    "build": "npm run type-check && npm run lint && vite build",
     "preview": "vite preview"
   },
   "dependencies": {

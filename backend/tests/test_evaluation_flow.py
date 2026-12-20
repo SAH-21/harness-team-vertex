@@ -96,7 +96,7 @@ def test_accuracy_category_all_pass(client, auth_headers, monkeypatch):
     assert report["accuracy"] == 100.0
     assert report["graderVersion"] == main.GRADER_VERSION
 
-    agent = next(a for a in client.get("/api/agents").json() if a["id"] == "agent-1")
+    agent = next(a for a in client.get("/api/agents", headers=auth_headers).json() if a["id"] == "agent-1")
     assert agent["totalRuns"] == 1
     assert agent["accuracy"] == 100.0
 
@@ -116,7 +116,7 @@ def test_traces_are_persisted_with_structured_verdicts(client, auth_headers, mon
     single_test(monkeypatch, ("numeric", "96"))
     mock_llm(monkeypatch, lambda prompt, idx: "The answer is 96.")
     assert run_eval(client, auth_headers, ["accuracy"]).status_code == 200
-    traces = client.get("/api/results").json()
+    traces = client.get("/api/results", headers=auth_headers).json()
     assert len(traces) == 1
     trace = traces[0]
     assert trace["verdict"] == "PASS"
@@ -130,7 +130,7 @@ def test_report_is_persisted_and_listed(client, auth_headers, monkeypatch):
     single_test(monkeypatch, ("numeric", "96"))
     mock_llm(monkeypatch, lambda prompt, idx: "96")
     report_id = run_eval(client, auth_headers, ["accuracy"]).json()["id"]
-    reports = client.get("/api/reports").json()
+    reports = client.get("/api/reports", headers=auth_headers).json()
     assert any(r["id"] == report_id for r in reports)
 
 
@@ -179,7 +179,7 @@ def test_provider_error_is_not_a_model_failure(client, auth_headers, monkeypatch
     assert report["failedCount"] == 0
     assert report["gradedCount"] == 0
     assert report["overallScore"] == 0.0
-    agent = next(a for a in client.get("/api/agents").json() if a["id"] == "agent-1")
+    agent = next(a for a in client.get("/api/agents", headers=auth_headers).json() if a["id"] == "agent-1")
     assert agent["totalRuns"] == 0  # infrastructure errors never pollute model history
 
 
@@ -244,8 +244,8 @@ def test_persistent_rate_limit_aborts_without_recording_scores(client, auth_head
     mock_llm(monkeypatch, boom)
     resp = run_eval(client, auth_headers, ["accuracy"])
     assert resp.status_code == 429
-    assert client.get("/api/reports").json() == []
-    assert client.get("/api/results").json() == []
+    assert client.get("/api/reports", headers=auth_headers).json() == []
+    assert client.get("/api/results", headers=auth_headers).json() == []
 
 
 # --- Auth / validation -------------------------------------------------------------

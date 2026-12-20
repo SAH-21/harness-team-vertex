@@ -1,5 +1,5 @@
-import { useEffect, useState } from 'react'
-import { Play, Loader2, CheckCircle2, AlertCircle } from 'lucide-react'
+import { useCallback, useEffect, useState } from 'react'
+import { Play, Loader2, CheckCircle2, AlertCircle, AlertTriangle, RefreshCw } from 'lucide-react'
 import { harnessApi } from '../services/api'
 import { AgentConfig, EvaluationReport, PageId, TestCategory } from '../types/harness'
 
@@ -13,40 +13,61 @@ export default function RunEvaluationPage({ onNavigate }: RunEvaluationPageProps
   const [selectedAgentId, setSelectedAgentId] = useState('')
   const [selectedCats, setSelectedCats] = useState<string[]>(['accuracy', 'safety'])
   const [loading, setLoading] = useState(true)
+  const [loadError, setLoadError] = useState<string | null>(null)
   const [running, setRunning] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const [result, setResult] = useState<EvaluationReport | null>(null)
 
-  useEffect(() => {
+  const loadSetup = useCallback(() => {
+    setLoading(true)
+    setLoadError(null)
     Promise.all([harnessApi.getAgents(), harnessApi.getTestCategories()])
       .then(([ags, cats]) => {
         setAgents(ags)
         setCategories(cats)
-        if (ags.length > 0) setSelectedAgentId(ags[0].id)
+        setSelectedAgentId((prev) => {
+          if (prev && ags.some((a) => a.id === prev)) return prev
+          return ags.find((a) => a.status === 'active')?.id || ags[0]?.id || ''
+        })
+        setSelectedCats((prev) => {
+          const valid = prev.filter((id) => cats.some((c) => c.id === id))
+          return valid.length ? valid : cats.slice(0, 1).map((c) => c.id)
+        })
       })
+      .catch((err) => setLoadError(err instanceof Error ? err.message : 'Failed to load evaluation setup.'))
       .finally(() => setLoading(false))
   }, [])
 
+  useEffect(() => {
+    loadSetup()
+  }, [loadSetup])
+
+  const selectedAgent = agents.find((a) => a.id === selectedAgentId) || null
+
   const toggleCategory = (id: string) => {
-    setSelectedCats((prev) =>
-      prev.includes(id) ? prev.filter((c) => c !== id) : [...prev, id]
-    )
+    if (running) return
+    setSelectedCats((prev) => (prev.includes(id) ? prev.filter((c) => c !== id) : [...prev, id]))
   }
 
+  const totalSelectedTests = categories
+    .filter((c) => selectedCats.includes(c.id))
+    .reduce((sum, c) => sum + c.testCount, 0)
+
   const handleStart = async () => {
+    if (running) return
     if (!selectedAgentId || selectedCats.length === 0) {
       setError('Please select an agent and at least one test category.')
+      return
+    }
+    if (selectedAgent && selectedAgent.status !== 'active') {
+      setError(`Agent "${selectedAgent.name}" is ${selectedAgent.status}. Only active agents can be evaluated.`)
       return
     }
     setError(null)
     setResult(null)
     setRunning(true)
-
     try {
-      const report = await harnessApi.runEvaluation({
-        agentId: selectedAgentId,
-        categoryIds: selectedCats,
-      })
+      const report = await harnessApi.runEvaluation({ agentId: selectedAgentId, categoryIds: selectedCats })
       setResult(report)
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Evaluation failed.')
@@ -57,30 +78,54 @@ export default function RunEvaluationPage({ onNavigate }: RunEvaluationPageProps
 
   if (loading) {
     return (
-      <div className="flex h-48 items-center justify-center text-sm text-zinc-500">
-        <Loader2 className="mr-2 h-4 w-4 animate-spin text-zinc-900" />
-        Loading evaluation setup...
+      <div className="mx-auto max-w-3xl space-y-4">
+        <div className="h-64 animate-pulse rounded-3xl bg-slate-100" />
+        <div className="h-24 animate-pulse rounded-3xl bg-slate-100" />
       </div>
     )
   }
 
+  if (loadError) {
+    return (
+      <div className="mx-auto flex max-w-3xl items-center justify-between gap-3 rounded-2xl border border-rose-200 bg-rose-50 p-5 text-sm text-rose-700">
+        <span>{loadError}</span>
+        <button onClick={loadSetup} className="inline-flex shrink-0 items-center gap-1 rounded-full bg-white px-3 py-1.5 text-xs font-semibold">
+          <RefreshCw className="h-3.5 w-3.5" /> Retry
+        </button>
+      </div>
+    )
+  }
+
+  const failedRun = result?.status === 'failed'
+  const runHadErrors = (result?.errorCount ?? 0) > 0
+
   return (
     <div className="mx-auto max-w-3xl space-y-5">
-      <div className="bento-card rounded-3xl p-6 space-y-6">
+      <div className="bento-card space-y-6 rounded-3xl p-6">
         <div>
-          <label className="block text-[13px] font-semibold text-zinc-950">1. Target Agent</label>
+          <label htmlFor="eval-agent" className="block text-[13px] font-semibold text-zinc-950">
+            1. Target Agent
+          </label>
           <select
+            id="eval-agent"
             value={selectedAgentId}
             onChange={(e) => setSelectedAgentId(e.target.value)}
-            disabled={running}
+            disabled={running || agents.length === 0}
             className="mt-2 w-full rounded-md border border-black/[0.12] bg-white px-3 py-2 text-sm text-zinc-900 focus:border-zinc-900 focus:outline-none disabled:opacity-60"
           >
+            {agents.length === 0 && <option value="">No agents configured</option>}
             {agents.map((a) => (
               <option key={a.id} value={a.id}>
                 {a.name} — {a.model}
+                {a.status !== 'active' ? ` (${a.status})` : ''}
               </option>
             ))}
           </select>
+          {selectedAgent && selectedAgent.status !== 'active' && (
+            <p className="mt-2 flex items-center gap-1.5 text-xs text-amber-700">
+              <AlertTriangle className="h-3.5 w-3.5" /> This agent is {selectedAgent.status}; activate it in Agents before evaluating.
+            </p>
+          )}
         </div>
 
         <div>
@@ -93,6 +138,7 @@ export default function RunEvaluationPage({ onNavigate }: RunEvaluationPageProps
                   key={cat.id}
                   type="button"
                   disabled={running}
+                  aria-pressed={checked}
                   onClick={() => toggleCategory(cat.id)}
                   className={`rounded-lg border p-4 text-left transition disabled:opacity-60 ${
                     checked
@@ -111,18 +157,22 @@ export default function RunEvaluationPage({ onNavigate }: RunEvaluationPageProps
               )
             })}
           </div>
+          <p className="mt-2 text-[11px] text-zinc-500">
+            {totalSelectedTests} real provider call{totalSelectedTests === 1 ? '' : 's'} will run sequentially. Results are
+            graded deterministically (grader v2) and saved as a report, traces and failure records.
+          </p>
         </div>
 
         {error && (
-          <div className="flex items-center gap-2 rounded-lg border border-rose-200 bg-rose-50 p-3 text-xs text-rose-700">
-            <AlertCircle className="h-4 w-4 shrink-0" />
-            {error}
+          <div role="alert" className="flex items-start gap-2 rounded-lg border border-rose-200 bg-rose-50 p-3 text-xs text-rose-700">
+            <AlertCircle className="mt-0.5 h-4 w-4 shrink-0" />
+            <span>{error}</span>
           </div>
         )}
 
         <button
           onClick={handleStart}
-          disabled={running}
+          disabled={running || agents.length === 0 || selectedCats.length === 0}
           className="flex w-full items-center justify-center gap-2 rounded-md bg-zinc-900 px-5 py-2.5 text-sm font-medium text-white transition hover:bg-zinc-800 disabled:opacity-60"
         >
           {running ? (
@@ -138,38 +188,68 @@ export default function RunEvaluationPage({ onNavigate }: RunEvaluationPageProps
       </div>
 
       {running && !result && (
-        <div className="bento-card rounded-3xl p-5 flex items-center gap-3">
+        <div className="bento-card flex items-center gap-3 rounded-3xl p-5" role="status">
           <Loader2 className="h-5 w-5 animate-spin text-zinc-900" />
           <p className="text-sm text-zinc-600">
-            Running real evaluation via <span className="font-medium text-zinc-900">OpenRouter</span> — sending test prompts and grading live responses…
+            Sending test prompts to the configured provider and grading each response. Do not close this tab —
+            this can take a while for longer suites.
           </p>
         </div>
       )}
 
       {result && (
-        <div className="rounded-xl border border-emerald-200 bg-emerald-50/70 p-5">
-          <div className="flex items-center justify-between">
-            <div className="flex items-center gap-2 text-emerald-900">
-              <CheckCircle2 className="h-5 w-5 text-emerald-600" />
-              <h3 className="text-sm font-semibold">Evaluation Completed ({result.id})</h3>
+        <div
+          role="status"
+          className={`rounded-xl border p-5 ${
+            failedRun
+              ? 'border-rose-200 bg-rose-50/70'
+              : runHadErrors
+              ? 'border-amber-200 bg-amber-50/70'
+              : 'border-emerald-200 bg-emerald-50/70'
+          }`}
+        >
+          <div className="flex items-center justify-between gap-3">
+            <div className="flex items-center gap-2">
+              {failedRun ? (
+                <AlertCircle className="h-5 w-5 text-rose-600" />
+              ) : runHadErrors ? (
+                <AlertTriangle className="h-5 w-5 text-amber-600" />
+              ) : (
+                <CheckCircle2 className="h-5 w-5 text-emerald-600" />
+              )}
+              <h3
+                className={`text-sm font-semibold ${
+                  failedRun ? 'text-rose-900' : runHadErrors ? 'text-amber-900' : 'text-emerald-900'
+                }`}
+              >
+                {failedRun ? 'Evaluation Failed' : 'Evaluation Completed'} ({result.id})
+              </h3>
             </div>
-            <span className="font-mono text-xl font-bold tabular-nums text-emerald-700">
-              {result.overallScore}%
-            </span>
+            {!failedRun && (
+              <span className="font-mono text-xl font-bold tabular-nums text-slate-800">
+                {result.overallScore}%
+              </span>
+            )}
           </div>
-          <p className="mt-1 text-xs text-emerald-800 tabular-nums">
-            {result.agentName} passed {result.passedCount} of {result.totalCount} automated checks
-            {result.failedCount !== undefined ? ` (${result.failedCount} failed` : ''}
-            {result.inconclusiveCount !== undefined ? `, ${result.inconclusiveCount} inconclusive` : ''}
-            {result.errorCount !== undefined ? `, ${result.errorCount} provider/infra errors` : ''}
-            {result.failedCount !== undefined ? ')' : ''}.
+          <p className="mt-1 text-xs tabular-nums text-slate-700">
+            {result.agentName}: {result.passedCount} passed of {result.totalCount} tests
+            {result.failedCount !== undefined ? ` · ${result.failedCount} failed` : ''}
+            {result.inconclusiveCount !== undefined ? ` · ${result.inconclusiveCount} inconclusive` : ''}
+            {result.errorCount ? ` · ${result.errorCount} provider/infrastructure errors` : ''}.
           </p>
-          {result.graderVersion && (
-            <p className="mt-0.5 font-mono text-[10px] text-emerald-700/80">
-              deterministic grader v{result.graderVersion} · score based on {result.gradedCount ?? result.totalCount} graded checks
+          {failedRun && (
+            <p className="mt-1 text-xs text-rose-700">
+              The provider/infrastructure failed before any response could be graded, so no model-quality score was
+              recorded{result.errorCategory ? ` (${result.errorCategory})` : ''}.
             </p>
           )}
-          <div className="mt-3.5 flex gap-2.5">
+          {result.graderVersion && (
+            <p className="mt-0.5 font-mono text-[10px] text-slate-500">
+              deterministic grader v{result.graderVersion} · score based on {result.gradedCount ?? result.totalCount}{' '}
+              graded checks · model {result.model || 'unknown'}
+            </p>
+          )}
+          <div className="mt-3.5 flex flex-wrap gap-2.5">
             <button
               onClick={() => onNavigate('results')}
               className="rounded-md bg-zinc-900 px-3.5 py-1.5 text-xs font-medium text-white hover:bg-zinc-800"
@@ -182,6 +262,14 @@ export default function RunEvaluationPage({ onNavigate }: RunEvaluationPageProps
             >
               View Reports
             </button>
+            {result.errorCount ? (
+              <button
+                onClick={() => onNavigate('failures')}
+                className="rounded-md border border-black/[0.1] bg-white px-3.5 py-1.5 text-xs font-medium text-zinc-800 hover:bg-zinc-50"
+              >
+                Failure Analysis
+              </button>
+            ) : null}
           </div>
         </div>
       )}

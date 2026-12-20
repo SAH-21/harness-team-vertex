@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useCallback, useEffect, useState } from 'react'
 import {
   ResponsiveContainer,
   BarChart,
@@ -9,7 +9,7 @@ import {
   CartesianGrid,
   Legend,
 } from 'recharts'
-import { Loader2 } from 'lucide-react'
+import { Loader2, AlertCircle, RefreshCw } from 'lucide-react'
 import { harnessApi } from '../services/api'
 import { AgentConfig } from '../types/harness'
 
@@ -32,13 +32,21 @@ function DeltaPill({ value, avg }: { value: number; avg: number }) {
 export default function AgentComparisonPage() {
   const [agents, setAgents] = useState<AgentConfig[]>([])
   const [loading, setLoading] = useState(true)
+  const [error, setError] = useState<string | null>(null)
 
-  useEffect(() => {
+  const load = useCallback(() => {
+    setLoading(true)
+    setError(null)
     harnessApi
       .getAgents()
       .then(setAgents)
+      .catch((err) => setError(err instanceof Error ? err.message : 'Failed to load agents for comparison.'))
       .finally(() => setLoading(false))
   }, [])
+
+  useEffect(() => {
+    load()
+  }, [load])
 
   if (loading) {
     return (
@@ -49,8 +57,31 @@ export default function AgentComparisonPage() {
     )
   }
 
+  if (error) {
+    return (
+      <div role="alert" className="flex items-center justify-between gap-3 rounded-2xl border border-rose-200 bg-rose-50 p-5 text-sm text-rose-700">
+        <span className="flex items-center gap-2"><AlertCircle className="h-4 w-4 shrink-0" /> {error}</span>
+        <button onClick={load} className="inline-flex shrink-0 items-center gap-1 rounded-full bg-white px-3 py-1.5 text-xs font-semibold">
+          <RefreshCw className="h-3.5 w-3.5" /> Retry
+        </button>
+      </div>
+    )
+  }
+
+  // Only agents with at least one graded run are comparable; untested agents have no
+  // metrics and are excluded from both the chart and the averages (never shown as 0%).
+  const evaluated = agents.filter((a) => a.totalRuns > 0)
+
+  if (evaluated.length === 0) {
+    return (
+      <div className="rounded-3xl border border-dashed border-slate-300 bg-white p-10 text-center text-sm text-slate-500">
+        No evaluated agents yet. Run an evaluation first so agents have real graded metrics to compare.
+      </div>
+    )
+  }
+
   const fleetAvg = (key: 'accuracy' | 'reliability' | 'safety') =>
-    agents.length ? agents.reduce((sum, a) => sum + a[key], 0) / agents.length : 0
+    evaluated.reduce((sum, a) => sum + a[key], 0) / evaluated.length
 
   const avgAcc = fleetAvg('accuracy')
   const avgRel = fleetAvg('reliability')
@@ -61,14 +92,15 @@ export default function AgentComparisonPage() {
       <div className="bento-card rounded-3xl p-6">
         <h2 className="text-sm font-semibold text-zinc-950">Multi-Agent Metric Comparison</h2>
         <p className="mb-4 text-xs text-zinc-500">
-          Accuracy, Reliability, Safety & Performance across registered agents
+          Accuracy, Reliability, Safety &amp; Performance across {evaluated.length} evaluated agent
+          {evaluated.length === 1 ? '' : 's'} ({agents.length - evaluated.length} untested excluded)
         </p>
         <div className="h-72 w-full">
           <ResponsiveContainer width="100%" height="100%">
-            <BarChart data={agents}>
+            <BarChart data={evaluated}>
               <CartesianGrid strokeDasharray="3 3" stroke="#f4f4f5" vertical={false} />
               <XAxis dataKey="name" stroke="#71717a" fontSize={12} tickLine={false} axisLine={false} />
-              <YAxis domain={[75, 100]} stroke="#a1a1aa" fontSize={12} tickLine={false} axisLine={false} />
+              <YAxis domain={[0, 100]} stroke="#a1a1aa" fontSize={12} tickLine={false} axisLine={false} />
               <Tooltip
                 contentStyle={{
                   backgroundColor: '#ffffff',
@@ -87,7 +119,6 @@ export default function AgentComparisonPage() {
         </div>
       </div>
 
-      {/* Langfuse-style comparison table with 2px semantic color bars & inline deltas */}
       <div className="bento-card overflow-hidden rounded-3xl">
         <div className="overflow-x-auto">
           <table className="w-full text-left text-sm">
@@ -95,6 +126,7 @@ export default function AgentComparisonPage() {
               <tr className="border-b border-black/[0.06] bg-zinc-50/70 text-[11px] font-medium uppercase tracking-wider text-zinc-500">
                 <th className="px-5 py-3">Agent</th>
                 <th className="px-5 py-3">Model</th>
+                <th className="px-5 py-3 text-right">Runs</th>
                 <th className="px-5 py-3 text-right">Accuracy vs Avg</th>
                 <th className="px-5 py-3 text-right">Reliability vs Avg</th>
                 <th className="px-5 py-3 text-right">Safety vs Avg</th>
@@ -102,7 +134,7 @@ export default function AgentComparisonPage() {
               </tr>
             </thead>
             <tbody className="divide-y divide-black/[0.06]">
-              {agents.map((a, idx) => (
+              {evaluated.map((a, idx) => (
                 <tr key={a.id} className="hover:bg-zinc-50/80">
                   <td className="px-5 py-3.5">
                     <div className="flex items-center gap-2.5">
@@ -114,6 +146,7 @@ export default function AgentComparisonPage() {
                     </div>
                   </td>
                   <td className="px-5 py-3.5 font-mono text-xs text-zinc-500">{a.model}</td>
+                  <td className="px-5 py-3.5 text-right font-mono text-xs tabular-nums text-zinc-600">{a.totalRuns}</td>
                   <td className="px-5 py-3.5 text-right font-mono text-xs tabular-nums text-zinc-900">
                     {a.accuracy.toFixed(1)}%
                     <DeltaPill value={a.accuracy} avg={avgAcc} />

@@ -1,4 +1,4 @@
-import { useEffect, useRef } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import * as THREE from 'three'
 
 interface Harness3DCoreProps {
@@ -8,6 +8,7 @@ interface Harness3DCoreProps {
 
 export default function Harness3DCore({ agentCount = 4, className = '' }: Harness3DCoreProps) {
   const containerRef = useRef<HTMLDivElement | null>(null)
+  const [webglUnavailable, setWebglUnavailable] = useState(false)
 
   useEffect(() => {
     const container = containerRef.current
@@ -20,10 +21,18 @@ export default function Harness3DCore({ agentCount = 4, className = '' }: Harnes
     const camera = new THREE.PerspectiveCamera(42, width / height, 0.1, 100)
     camera.position.z = 5.4
 
-    const renderer = new THREE.WebGLRenderer({ alpha: true, antialias: true })
+    let renderer: THREE.WebGLRenderer
+    try {
+      renderer = new THREE.WebGLRenderer({ alpha: true, antialias: true, powerPreference: 'low-power' })
+    } catch {
+      setWebglUnavailable(true)
+      return
+    }
     renderer.setSize(width, height)
     renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2))
     container.appendChild(renderer.domElement)
+    const reduceMotion =
+      typeof window.matchMedia === 'function' && window.matchMedia('(prefers-reduced-motion: reduce)').matches
 
     const group = new THREE.Group()
     scene.add(group)
@@ -125,9 +134,20 @@ export default function Harness3DCore({ agentCount = 4, className = '' }: Harnes
     }
     window.addEventListener('resize', onResize)
 
+    const onContextLost = (event: Event) => {
+      event.preventDefault()
+      setWebglUnavailable(true)
+    }
+    renderer.domElement.addEventListener('webglcontextlost', onContextLost)
+
     let rafId = 0
-    const animate = () => {
+    let lastFrame = 0
+    const animate = (now = 0) => {
       rafId = requestAnimationFrame(animate)
+      if (document.hidden) return
+      // Cap at ~30fps to reduce GPU/battery usage on the decorative background.
+      if (now - lastFrame < 32) return
+      lastFrame = now
       coreWire.rotation.y += 0.0035
       coreWire.rotation.x += 0.0018
       ring1.rotation.z += 0.002
@@ -150,12 +170,17 @@ export default function Harness3DCore({ agentCount = 4, className = '' }: Harnes
 
       renderer.render(scene, camera)
     }
-    animate()
+    if (reduceMotion) {
+      renderer.render(scene, camera)
+    } else {
+      animate()
+    }
 
     return () => {
       cancelAnimationFrame(rafId)
       window.removeEventListener('mousemove', onPointerMove)
       window.removeEventListener('resize', onResize)
+      renderer.domElement.removeEventListener('webglcontextlost', onContextLost)
       renderer.dispose()
       renderer.forceContextLoss()
       if (renderer.domElement.parentNode === container) {
@@ -163,6 +188,18 @@ export default function Harness3DCore({ agentCount = 4, className = '' }: Harnes
       }
     }
   }, [agentCount])
+
+  if (webglUnavailable) {
+    return (
+      <div
+        aria-hidden="true"
+        className={`pointer-events-none select-none ${className}`}
+      >
+        <div className="absolute inset-8 rounded-full border border-indigo-400/30" />
+        <div className="absolute inset-16 rounded-full border border-emerald-400/20" />
+      </div>
+    )
+  }
 
   return (
     <div

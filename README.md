@@ -15,6 +15,8 @@ No simulated scores, no random heuristics, no mock fallbacks.
 | Backend | FastAPI + SQLite (`backend/main.py`) |
 | LLM provider | OpenRouter (`:free` models) |
 | Live web grounding | Olostep scraping API |
+| Auth | X-API-Key or HttpOnly `harness_session` cookie + double-submit CSRF |
+| DB hardening | WAL mode, foreign_keys, busy_timeout, atomic transactions |
 
 ## Quickstart
 
@@ -24,19 +26,26 @@ cd backend
 python -m venv .venv
 .\.venv\Scripts\activate
 pip install -r requirements.txt
-copy .env.example .env       # fill OPENROUTER_API_KEY, OLOSTEP_API_KEY, HARNESS_API_KEY
+copy .env.example .env       # fill OPENROUTER_API_KEY, OLOSTEP_API_KEY, HARNESS_API_KEY, SESSION_SECRET
 .\.venv\Scripts\uvicorn.exe main:app --host 0.0.0.0 --port 8000
 ```
 
 **Frontend**
 ```powershell
 cd ..
-copy .env.example .env      # set VITE_API_BASE_URL and VITE_API_KEY (must match HARNESS_API_KEY)
+copy .env.example .env      # set VITE_API_BASE_URL (VITE_API_KEY is no longer used)
 npm install
 npm run dev -- --port 5173
 ```
 
-Open http://localhost:5173.
+Open http://localhost:5173. When `HARNESS_API_KEY` is set, sign in with the access key at the Studio gate; the key is exchanged for a secure HttpOnly session cookie and is never stored in frontend JavaScript.
+
+**Docker**
+```powershell
+copy backend\.env.example backend\.env   # fill secrets
+docker compose up -d
+```
+
 
 ## What you can do
 

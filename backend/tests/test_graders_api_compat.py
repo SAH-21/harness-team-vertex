@@ -48,8 +48,11 @@ def test_health_and_categories_endpoints(client):
     assert {c["id"] for c in cats} == {"accuracy", "reliability", "safety", "performance"}
 
 
-def test_dashboard_and_empty_lists_work_on_fresh_db(client):
-    assert client.get("/api/dashboard").status_code == 200
-    assert client.get("/api/reports").json() == []
-    assert client.get("/api/results").json() == []
-    assert client.get("/api/failures").json() == []
+def test_dashboard_and_empty_lists_work_on_fresh_db(client, auth_headers):
+    assert client.get("/api/dashboard", headers=auth_headers).status_code == 200
+    assert client.get("/api/reports", headers=auth_headers).json() == []
+    assert client.get("/api/results", headers=auth_headers).json() == []
+    assert client.get("/api/failures", headers=auth_headers).json() == []
+    # Private data endpoints must reject unauthenticated reads when auth is configured.
+    for path in ("/api/dashboard", "/api/agents", "/api/results", "/api/reports", "/api/failures"):
+        assert client.get(path).status_code == 401, path

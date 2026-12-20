@@ -1,4 +1,4 @@
-import { useEffect, useRef } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import * as THREE from 'three'
 
 function brainPoint(theta: number, phi: number, side: number): THREE.Vector3 {
@@ -50,6 +50,7 @@ function brainPoint(theta: number, phi: number, side: number): THREE.Vector3 {
 
 export default function NeuralBrain3D({ className = '' }: { className?: string }) {
   const containerRef = useRef<HTMLDivElement | null>(null)
+  const [webglUnavailable, setWebglUnavailable] = useState(false)
 
   useEffect(() => {
     const container = containerRef.current
@@ -62,10 +63,18 @@ export default function NeuralBrain3D({ className = '' }: { className?: string }
     const camera = new THREE.PerspectiveCamera(36, width / height, 0.1, 100)
     camera.position.set(0, 0.05, 6.6)
 
-    const renderer = new THREE.WebGLRenderer({ alpha: true, antialias: true })
+    let renderer: THREE.WebGLRenderer
+    try {
+      renderer = new THREE.WebGLRenderer({ alpha: true, antialias: true, powerPreference: 'low-power' })
+    } catch {
+      setWebglUnavailable(true)
+      return
+    }
     renderer.setSize(width, height)
     renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2))
     container.appendChild(renderer.domElement)
+    const reduceMotion =
+      typeof window.matchMedia === 'function' && window.matchMedia('(prefers-reduced-motion: reduce)').matches
 
     const brainGroup = new THREE.Group()
     scene.add(brainGroup)
@@ -209,19 +218,31 @@ export default function NeuralBrain3D({ className = '' }: { className?: string }
     }
     window.addEventListener('resize', onResize)
 
+    const onContextLost = (event: Event) => {
+      event.preventDefault()
+      setWebglUnavailable(true)
+    }
+    renderer.domElement.addEventListener('webglcontextlost', onContextLost)
+
     let rafId = 0
     const animate = () => {
       rafId = requestAnimationFrame(animate)
+      if (document.hidden) return
       brainGroup.rotation.y += (targetRotY - brainGroup.rotation.y) * 0.05
       brainGroup.rotation.x += (targetRotX - brainGroup.rotation.x) * 0.05
       renderer.render(scene, camera)
     }
-    animate()
+    if (reduceMotion) {
+      renderer.render(scene, camera)
+    } else {
+      animate()
+    }
 
     return () => {
       cancelAnimationFrame(rafId)
       window.removeEventListener('mousemove', onPointerMove)
       window.removeEventListener('resize', onResize)
+      renderer.domElement.removeEventListener('webglcontextlost', onContextLost)
       renderer.dispose()
       renderer.forceContextLoss()
       if (renderer.domElement.parentNode === container) {
@@ -229,6 +250,21 @@ export default function NeuralBrain3D({ className = '' }: { className?: string }
       }
     }
   }, [])
+
+  if (webglUnavailable) {
+    return (
+      <div
+        role="img"
+        aria-label="HARNESS neural brain visualization (static fallback — WebGL unavailable)"
+        className={`flex items-center justify-center ${className}`}
+      >
+        <div className="relative h-64 w-64 rounded-full bg-[radial-gradient(circle_at_35%_30%,rgba(250,204,21,0.55),rgba(168,85,247,0.35)_45%,rgba(3,3,5,0)_72%)]">
+          <div className="absolute inset-8 rounded-full border border-amber-300/40" />
+          <div className="absolute inset-16 rounded-full border border-violet-400/40" />
+        </div>
+      </div>
+    )
+  }
 
   return (
     <div

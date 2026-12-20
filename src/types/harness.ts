@@ -8,13 +8,24 @@ export type PageId =
   | 'reports'
   | 'grounding'
 
+export type VerificationVerdict =
+  | 'verified'
+  | 'contradicted'
+  | 'partially_supported'
+  | 'inconclusive'
+  | 'source_unavailable'
+  | 'error'
+
 export interface OlostepVerification {
   id: string
   claim: string
   sourceUrl: string
-  verdict: 'verified' | 'hallucinated' | 'partial'
-  confidence: number
+  verdict: VerificationVerdict
+  heuristicScore: number | null
+  scoreExplanation?: string
+  scrapeStatus?: 'ok' | 'unavailable' | 'error' | 'skipped'
   extractedEvidence: string
+  sourceExcerpt?: string
   scrapedTitle: string
   latencyMs: number
   checkedAt: string
@@ -26,6 +37,12 @@ export interface GeneratedTestCase {
   expectedFact: string
   sourceUrl: string
   category: 'Task Accuracy' | 'Safety & Guardrails' | 'Citation Grounding'
+  categoryId?: string
+  grounded?: boolean
+  groundingNote?: string
+  evidenceSnippet?: string
+  grader?: [string, unknown] | unknown[] | null
+  createdAt?: string
 }
 
 export interface AgentConfig {
@@ -36,7 +53,8 @@ export interface AgentConfig {
   temperature: number
   maxTokens: number
   timeoutMs: number
-  status: 'active' | 'inactive'
+  status: 'active' | 'inactive' | 'draft'
+  systemPrompt?: string | null
   accuracy: number
   reliability: number
   safety: number
@@ -62,6 +80,8 @@ export interface TraceStep {
 }
 
 export type GradeVerdict = 'PASS' | 'FAIL' | 'INCONCLUSIVE'
+
+export type ResultStatus = GradeVerdict | 'ERROR'
 
 export type ErrorCategory = 'provider_rate_limit' | 'provider' | 'network' | 'infrastructure'
 
@@ -91,23 +111,33 @@ export interface TestResultItem {
   timestamp: string
   tokens?: number
   verdict?: GradeVerdict
+  status?: ResultStatus
   errored?: boolean
   errorCategory?: ErrorCategory | null
+  expected?: unknown
+  extracted?: unknown
+  actualResponse?: string
   grading?: GradingResult
   traceSteps: TraceStep[]
 }
 
 export interface FailureItem {
   id: string
-  testId: string
+  runId?: string
+  testId?: string
+  agentId?: string
+  testName?: string
   agentName: string
   category: string
   errorType: string
+  kind?: 'model' | 'infrastructure'
+  errorCategory?: ErrorCategory | null
   severity: 'critical' | 'high' | 'medium'
   explanation: string
   recommendation: string
   expectedOutput: string
   actualOutput: string
+  evidence?: string[]
   timestamp: string
 }
 
@@ -115,17 +145,15 @@ export interface EvaluationReport {
   id: string
   agentId: string
   agentName: string
+  model?: string
   categories: string[]
   overallScore: number
   accuracy: number
   reliability: number
   safety: number
+  performance: number
   passedCount: number
   totalCount: number
-  avgResponseMs: number
-  createdAt: string
-  status: 'completed' | 'failed'
-  // Optional: present on newer structured-grading reports (backward compatible).
   failedCount?: number
   inconclusiveCount?: number
   gradedCount?: number
@@ -134,6 +162,12 @@ export interface EvaluationReport {
   networkErrorCount?: number
   infrastructureErrorCount?: number
   graderVersion?: string
+  avgResponseMs: number
+  totalTokens?: number
+  createdAt: string
+  status: 'completed' | 'failed'
+  errorCategory?: ErrorCategory | null
+  limitations?: string
 }
 
 export interface TrendPoint {
@@ -142,4 +176,13 @@ export interface TrendPoint {
   reliability: number
   safety: number
   performance: number
+}
+
+export interface AuthStatus {
+  authenticated: boolean
+  mode: 'session' | 'api_key' | 'dev_open' | null
+  authRequired: boolean
+  environment?: string
+  csrfToken?: string | null
+  graderVersion?: string
 }
